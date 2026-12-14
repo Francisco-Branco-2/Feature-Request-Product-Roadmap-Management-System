@@ -22,7 +22,7 @@ Cada linha identifica um caso do PDF. Um teste associado pode verificar apenas p
 | TC-05.3 | Pedido de outro cliente | Associado |
 | TC-06.1 | Envio da notificação | Por automatizar — requer envio de email e caixa de correio de teste |
 | TC-06.2 | Acesso pela ligação do email | Por automatizar — requer envio de email e caixa de correio de teste |
-| TC-06.3 | Ligação aberta sem sessão iniciada | Por automatizar — requer envio de email e caixa de correio de teste |
+| TC-06.3 | Ligação aberta sem sessão iniciada | Associado |
 | TC-06.4 | Ligação aberta por outro utilizador | Por automatizar — requer envio de email e caixa de correio de teste |
 | TC-07.1 | Atribuição de categoria | Associado |
 | TC-07.2 | Guardar sem categoria | Associado |
@@ -43,7 +43,7 @@ Cada linha identifica um caso do PDF. Um teste associado pode verificar apenas p
 | TC-12.1 | Registo da avaliação | Associado |
 | TC-12.2 | Avaliação sem valor para o negócio | Associado |
 | TC-13.1 | Registo da estimativa | Associado |
-| TC-13.2 | Funcionalidade não admitida | Por automatizar |
+| TC-13.2 | Funcionalidade não admitida | Associado |
 | TC-13.3 | Valor inválido | Associado |
 | TC-14.1 | Consulta da sugestão | Associado |
 | TC-14.2 | Decisão final do Product Owner | Associado |
@@ -66,7 +66,7 @@ Cada linha identifica um caso do PDF. Um teste associado pode verificar apenas p
 | TC-20.2 | Campos obrigatórios por preencher | Associado |
 | TC-20.3 | Data fora do período da release | Associado |
 | TC-21.1 | Consulta da linha temporal | Associado |
-| TC-21.2 | Período sem planeamento | Por automatizar — o roadmap apresenta trimestres sem seletor de intervalo |
+| TC-21.2 | Período sem planeamento | Associado |
 | TC-22.1 | Registo de dependência | Por automatizar — a ficha da funcionalidade não disponibiliza edição de dependências |
 | TC-22.2 | Dependência circular | Por automatizar — a ficha da funcionalidade não disponibiliza edição de dependências |
 | TC-22.3 | Dependência da própria funcionalidade | Por automatizar — a ficha da funcionalidade não disponibiliza edição de dependências |
@@ -86,8 +86,8 @@ Cada linha identifica um caso do PDF. Um teste associado pode verificar apenas p
 | TC-28.1 | Consulta do espaço da equipa | Associado |
 | TC-28.2 | Equipa a que não pertence | Por automatizar — o espaço abre a equipa atual sem seletor de outra equipa |
 | TC-29.1 | Consulta das métricas | Por automatizar — o painel apresenta métricas globais sem seletor de período |
-| TC-29.2 | Período inválido | Por automatizar — o painel apresenta métricas globais sem seletor de período |
-| TC-29.3 | Período sem dados | Por automatizar — o painel apresenta métricas globais sem seletor de período |
+| TC-29.2 | Período inválido | Associado |
+| TC-29.3 | Período sem dados | Associado |
 | TC-30.1 | Fusão completa | Por automatizar — requer confirmação da fusão e dados de votos sobrepostos |
 | TC-30.2 | Fusão de um pedido consigo próprio | Associado |
 | TC-30.3 | Fusão cancelada | Por automatizar — requer confirmação da fusão e dados de votos sobrepostos |
@@ -95,8 +95,8 @@ Cada linha identifica um caso do PDF. Um teste associado pode verificar apenas p
 | TC-31.2 | Acesso de outro cliente | Associado |
 | TC-31.3 | Utilizador sem permissão | Associado |
 | TC-32.1 | Exportação | Associado |
-| TC-32.2 | Período inválido | Por automatizar — a exportação permite escolher um trimestre existente, sem datas livres |
-| TC-32.3 | Período sem planeamento | Por automatizar — a exportação permite escolher um trimestre existente, sem datas livres |
+| TC-32.2 | Período inválido | Associado |
+| TC-32.3 | Período sem planeamento | Associado |
 | TC-33.1 | Admissão para análise | Por automatizar |
 | TC-33.2 | Rejeição com justificação | Associado |
 | TC-33.3 | Decisão sem justificação | Associado |

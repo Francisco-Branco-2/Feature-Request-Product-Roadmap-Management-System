@@ -13,7 +13,7 @@ class ExecucaoSprint {
     const blocked = ['skipped', 'interrupted'].includes(result.status);
     const detail = result.error?.message?.replace(/\x1b\[[0-9;]*m/g, '') || '';
     this.results.set(id, [passed ? 'Passou' : blocked ? 'Bloqueado' : 'Falhou',
-      passed ? 'As verificações implementadas passaram.' : detail || result.status]);
+      passed ? 'As verificações implementadas passaram.' : detail || test.annotations.find(a => a.type === 'skip')?.description || result.status]);
   }
 
   onEnd() {

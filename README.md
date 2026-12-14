@@ -48,11 +48,12 @@ docker compose up --wait
 npm ci
 npx playwright install --with-deps chromium
 npm run seed
+docker compose exec -T mysql mysql -uerprms -perprms erprms < tests/e2e/fixtures.sql
 npm run build -w client
 npm run test:e2e
 npx playwright show-report
 ```
 
-Repõe o seed na instância de testes antes de repetir a suite. Os testes usam as contas e os pedidos conhecidos do seed e exercitam ações que alteram o seu estado.
+Repõe o seed e os dados de fixtures.sql na instância de testes antes de repetir a suite. Os testes usam as contas e os pedidos conhecidos do seed e exercitam ações que alteram o seu estado.
 
 O artefacto do workflow inclui também `test-results/execucao.csv`. O CSV distingue as verificações aprovadas, as falhas com a observação do Playwright e os casos por executar.

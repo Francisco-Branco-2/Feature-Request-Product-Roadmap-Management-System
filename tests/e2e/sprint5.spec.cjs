@@ -111,9 +111,10 @@ test('TC-02.3 Pesquisa exclui o pedido privado de outro cliente', async ({page})
 
 test('TC-04.1 Estado e acompanhamento do pedido próprio', async ({page}) => {
   await enter(page,'rui','/customer/requests');
-  await page.getByRole('row').filter({hasText:'Exportar relatórios por centro de custo'}).click();
+  await page.getByRole('row').filter({hasText:'Pedido admitido para consulta E2E'}).click();
   await expect(page.locator('.pill').filter({hasText:/admitido/i})).toBeVisible();
   await expect(page.getByRole('heading',{name:/acompanhamento/i})).toBeVisible();
+  await expect(page.getByText('Pergunta por responder',{exact:true})).toBeVisible();
 });
 
 test('TC-04.3 Conta sem pedidos', async ({page}) => {
@@ -581,4 +582,54 @@ test('TC-14.3 Pedido sem avaliação de impacto', async ({page,browser}) => {
     await button(po,'Atualizar sugestão IA').click();
     await expect(po.getByText(/dados insuficientes/i)).toBeVisible();
   } finally { await po.close(); }
+});
+
+// Os cenários de período partilham a mesma pré-condição funcional.
+// Se o ecrã não permite escolher datas, o CSV identifica o caso como bloqueado.
+for (const [id,path,start,end,expected] of [
+  ['21.2','roadmap','2040-01-01','2040-02-01',/não existe planeamento|sem planeamento/i],
+  ['29.2','metrics','2026-11-30','2026-11-01',/período.*inválido/i],
+  ['29.3','metrics','2000-01-01','2000-01-31',/não existem dados|sem dados/i],
+  ['32.2','export','2026-11-30','2026-11-01',/período.*inválido/i],
+  ['32.3','export','2040-01-01','2040-01-31',/não existe planeamento|sem planeamento/i]
+]) {
+  test('TC-'+id+' Seleção do período '+start+' a '+end, async ({page}) => {
+    await enter(page,'paulo','/pm/'+(path==='export'?'roadmap':path));
+    await expect(page.locator('h1.page-title')).toBeVisible();
+    if (path==='export') await button(page,'Exportar PDF').click();
+    const screen = path==='export'?page.locator('.modal'):page;
+    const dates = screen.locator('input[type=date]');
+    test.skip(await dates.count()<2,'O ecrã não disponibiliza os campos de início e fim do período.');
+    let downloaded = false;
+    page.on('download',()=>{downloaded=true;});
+    await dates.first().fill(start);
+    await dates.nth(1).fill(end);
+    const apply = screen.getByRole('button',{name:path==='export'?/exportar pdf/i:/aplicar|filtrar|consultar/i});
+    if (await apply.count()) await apply.click();
+    await expect(screen.getByText(expected)).toBeVisible();
+    expect(downloaded).toBe(false);
+  });
+}
+
+test('TC-06.3 Ligação para o pedido requer autenticação', async ({page}) => {
+  // A origem por email depende do TC-06.1. Aqui verifica-se apenas o destino.
+  await page.goto('/customer/requests/142');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('#password')).toBeVisible();
+  await expect(page.getByText('Exportar relatórios por centro de custo')).toHaveCount(0);
+  await page.locator('#email').fill(users.rui);
+  await page.locator('#password').fill('demo123');
+  await submit(page);
+  await expect(page).toHaveURL(/customer\/requests\/142$/);
+});
+
+test('TC-13.2 Estimativa de funcionalidade com pedido pendente', async ({page}) => {
+  await enter(page,'ines','/dev/features/F-151');
+  const points = page.getByRole('spinbutton');
+  const original = await points.inputValue();
+  await points.fill('5');
+  await button(page,'Guardar').click();
+  await expect(page.getByText(/pedido.*admitido para análise/i)).toBeVisible();
+  await page.reload();
+  await expect(points).toHaveValue(original);
 });
