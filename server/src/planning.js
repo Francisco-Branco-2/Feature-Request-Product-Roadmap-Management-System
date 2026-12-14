@@ -101,11 +101,10 @@ export async function updateFeatureEstimate({ featureId, estimate, requestedEsti
     throw problem(400, 'Estimate must be greater than zero');
   }
   return withTransaction(async (tx) => {
-    const feature = await tx.queryOne(
-      'SELECT * FROM funcionalidades WHERE id = ? FOR UPDATE',
-      [featureId],
-    );
-    if (!feature) throw problem(404, 'Feature not found');
+    const feature = await lockFeatureForPlanning(tx, featureId);
+    if (estimate != null && feature.request_status !== 'ADMITIDO_ANALISE') {
+      throw problem(400, 'O pedido tem de estar admitido para análise antes de registar uma estimativa.');
+    }
     const activeSprints = await tx.query(
       `SELECT s.id FROM sprint_funcionalidades sf
        JOIN sprints s ON s.id = sf.sprint_id

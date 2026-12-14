@@ -10,6 +10,7 @@ import {
 import { asyncHandler } from './http.js';
 import {
   authorizedTeamIds,
+  authorizedProductIds,
   authorizedWorkspaceIds,
   assertProductAccess,
   assertSprintAccess,
@@ -24,10 +25,16 @@ export function registerSprintsRoutes(router) {
     requireRoles('developer', 'product_owner', 'project_manager'),
     asyncHandler(async (req, res) => {
       const teamIds = await authorizedTeamIds(req.user);
-      if (!teamIds.length) return res.status(403).json({ error: 'Não pertence a uma equipa autorizada' });
+      const productsWithSharedSprints = req.user.role === 'developer' ? [] : await authorizedProductIds(req.user);
+      if (!teamIds.length && !productsWithSharedSprints.length) {
+        return res.status(403).json({ error: 'Não pertence a uma equipa autorizada' });
+      }
       const rows = await getActiveSprintTotals();
+      const visible = rows.filter((sprint) => sprint.equipa_id == null
+        ? productsWithSharedSprints.includes(Number(sprint.produto_id))
+        : teamIds.includes(Number(sprint.equipa_id)));
       res.json(
-        rows.filter((sprint) => sprint.equipa_id != null && teamIds.includes(Number(sprint.equipa_id))).map((sprint) => ({
+        visible.map((sprint) => ({
           id: Number(sprint.id),
           product_id: Number(sprint.produto_id),
           team_id: sprint.equipa_id == null ? null : Number(sprint.equipa_id),

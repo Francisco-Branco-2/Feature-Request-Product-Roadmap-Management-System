@@ -15,6 +15,7 @@ export function RequestPriority({ form, setForm, patch, data, number, load }) {
             value={form.business_value}
             onChange={(e) => setForm({ ...form, business_value: e.target.value })}
           >
+            <option value="">{lang === 'pt' ? 'Selecionar' : 'Select'}</option>
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
@@ -56,9 +57,15 @@ export function RequestPriority({ form, setForm, patch, data, number, load }) {
           className="btn"
           type="button"
           onClick={async () => {
-            await api(`/requests/${number}/ai-priority`, { method: 'POST' });
-            toast.show(lang === 'pt' ? 'Sugestão atualizada' : 'Suggestion updated');
-            load();
+            try {
+              await api(`/requests/${number}/ai-priority`, { method: 'POST' });
+              toast.show(lang === 'pt' ? 'Sugestão atualizada' : 'Suggestion updated');
+              await load();
+            } catch (error) {
+              toast.show(error.status === 503
+                ? (lang === 'pt' ? 'Sugestão de IA indisponível.' : 'AI suggestion unavailable.')
+                : error.message || t('error'));
+            }
           }}
         >
           {t('refreshAi')}

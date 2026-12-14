@@ -27,6 +27,22 @@ export function registerRequestTriageRoutes(router) {
         benefit,
         tag_ids,
       } = req.body || {};
+      if (category_id !== undefined) {
+        if (!Number.isInteger(Number(category_id)) || Number(category_id) < 1) {
+          return res.status(400).json({ error: 'A categoria é obrigatória.' });
+        }
+        const category = await queryOne('SELECT id FROM categorias WHERE id = ? AND produto_id = ?', [
+          Number(category_id), row.produto_id,
+        ]);
+        if (!category) return res.status(400).json({ error: 'Categoria inválida para o produto.' });
+      }
+      if (business_value !== undefined && !['low', 'medium', 'high'].includes(business_value)) {
+        return res.status(400).json({ error: 'O valor de negócio é obrigatório.' });
+      }
+      if ((STATUS_TO_DB[status] || status) === 'REJEITADO' &&
+          (typeof rejection_reason !== 'string' || !rejection_reason.trim())) {
+        return res.status(400).json({ error: 'A justificação é obrigatória.' });
+      }
       if (tag_ids !== undefined && !Array.isArray(tag_ids)) {
         return res.status(400).json({ error: 'tag_ids must be an array' });
       }
@@ -115,7 +131,26 @@ export function registerRequestTriageRoutes(router) {
 
       if (fields.length) {
         params.push(row.id);
-        await execute(`UPDATE pedidos SET ${fields.join(', ')} WHERE id = ?`, params);
+        if (statusChanged && (STATUS_TO_DB[status] || status) === 'ADMITIDO_ANALISE') {
+          await withTransaction(async (tx) => {
+            await tx.execute(`UPDATE pedidos SET ${fields.join(', ')} WHERE id = ?`, params);
+            const workspace = await tx.queryOne(
+              `SELECT w.id FROM espacos_trabalho w
+               JOIN espaco_membros m ON m.espaco_id = w.id AND m.utilizador_id = ?
+               WHERE w.produto_id = ? AND m.permissao = 'GESTAO' ORDER BY w.id LIMIT 1`,
+              [req.user.id, row.produto_id],
+            );
+            if (!workspace) throw Object.assign(new Error('Não tem permissão para admitir pedidos neste produto.'), { status: 403 });
+            await tx.execute(
+              `INSERT INTO funcionalidades (produto_id, pedido_origem_id, espaco_id, titulo, estado)
+               VALUES (?, ?, ?, ?, 'A_FAZER')
+               ON DUPLICATE KEY UPDATE pedido_origem_id = pedido_origem_id`,
+              [row.produto_id, row.id, workspace.id, title ?? row.titulo],
+            );
+          });
+        } else {
+          await execute(`UPDATE pedidos SET ${fields.join(', ')} WHERE id = ?`, params);
+        }
       }
 
       if (business_value !== undefined || effort !== undefined || final_priority !== undefined) {
@@ -184,6 +219,8 @@ export function registerRequestTriageRoutes(router) {
     asyncHandler(async (req, res) => {
       const row = await queryOne('SELECT * FROM pedidos WHERE id = ?', [Number(req.params.number)]);
       if (!row) return res.status(404).json({ error: 'Not found' });
+      const impact = await queryOne('SELECT pedido_id FROM avaliacoes_impacto WHERE pedido_id = ?', [row.id]);
+      if (!impact) return res.status(422).json({ error: 'Dados insuficientes para atualizar a sugestão de IA.' });
       res.json(await aiPrioritize(row.id, req.user.id));
     }),
   );

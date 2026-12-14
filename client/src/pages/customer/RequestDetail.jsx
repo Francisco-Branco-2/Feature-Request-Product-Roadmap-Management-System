@@ -12,15 +12,28 @@ export default function RequestDetail() {
   const { user } = useAuth();
   const toast = useToast();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [reply, setReply] = useState('');
   const [editing, setEditing] = useState(false);
   const [description, setDescription] = useState({ need: '', benefit: '' });
 
   const load = () => api(`/requests/${number}`).then(setData);
   useEffect(() => {
-    load().catch(() => setData(null));
+    let active = true;
+    setData(null);
+    setLoadError(null);
+    api(`/requests/${number}`).then((request) => {
+      if (active) setData(request);
+    }).catch((error) => {
+      if (active) setLoadError(error);
+    });
+    return () => { active = false; };
   }, [number]);
 
+  if (loadError?.status === 403) {
+    return <p role="alert">{lang === 'pt' ? 'Não tem permissão para aceder a este pedido.' : 'You do not have permission to access this request.'}</p>;
+  }
+  if (loadError) return <p role="alert">{t('error')}</p>;
   if (!data) return <p>{t('loading')}</p>;
 
   const isOwner = data.submitter_id === user?.id;
@@ -37,7 +50,10 @@ export default function RequestDetail() {
   };
 
   const sendReply = async () => {
-    if (!reply.trim()) return;
+    if (!reply.trim()) {
+      toast.show(lang === 'pt' ? 'O comentário é obrigatório.' : 'A comment is required.');
+      return;
+    }
     await api(`/requests/${number}/comments`, {
       method: 'POST',
       body: JSON.stringify({ body: reply, kind: 'reply' }),
@@ -146,6 +162,9 @@ export default function RequestDetail() {
               <div className="row" style={{ marginTop: 10 }}>
                 {data.tags.map((tag) => <span className="pill" key={tag.id}>{tag.name}</span>)}
               </div>
+            ) : null}
+            {data.status !== 'rejected' && data.decision_reason ? (
+              <p>{data.decision_reason}</p>
             ) : null}
             {data.rejection_reason ? (
               <p className="pill pill-red" style={{ height: 'auto', padding: '8px 12px' }}>

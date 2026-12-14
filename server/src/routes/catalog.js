@@ -26,9 +26,8 @@ export function registerCatalogRoutes(router) {
     requireRoles('product_owner'),
     asyncHandler(async (req, res) => {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-      if (!name || name.length > 100) {
-        return res.status(400).json({ error: 'Tag name must contain 1 to 100 characters' });
-      }
+      if (!name) return res.status(400).json({ error: 'O nome da etiqueta é obrigatório.' });
+      if (name.length > 100) return res.status(400).json({ error: 'O nome da etiqueta não pode exceder 100 caracteres.' });
       const product = req.body?.product_id
         ? { id: Number(req.body.product_id) }
         : await queryOne('SELECT id FROM produtos ORDER BY id LIMIT 1');

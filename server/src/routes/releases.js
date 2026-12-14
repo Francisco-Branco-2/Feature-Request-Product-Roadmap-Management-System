@@ -3,6 +3,7 @@ import { requireAuth, requireRoles } from '../auth.js';
 import { loadFeatureByCode, loadFeatureRowByCode } from '../helpers.js';
 import { mapFeature, mapMilestone, mapRelease } from '../mappers.js';
 import { assignFeatureRelease, createRelease, removeFeatureFromRelease } from '../planning.js';
+import { isCalendarDate } from '../dates.js';
 import { asyncHandler } from './http.js';
 import {
   authorizedWorkspaceIds,
@@ -144,13 +145,18 @@ export function registerReleasesRoutes(router) {
     requireRoles('project_manager', 'product_owner'),
     asyncHandler(async (req, res) => {
       const { name, target_date } = req.body || {};
-      if (!name || !target_date) {
-        return res.status(400).json({ error: 'name and target_date required' });
+      const missing = [];
+      if (typeof name !== 'string' || !name.trim()) missing.push('O nome é obrigatório.');
+      if (!target_date) missing.push('A data é obrigatória.');
+      if (missing.length) return res.status(400).json({ error: missing.join(' ') });
+      if (!isCalendarDate(target_date)) return res.status(400).json({ error: 'A data do marco é inválida.' });
+      const release = await assertReleaseAccess(req.user, Number(req.params.id));
+      if (target_date < release.data_inicio || target_date > release.data_fim) {
+        return res.status(400).json({ error: 'A data tem de estar dentro do período da release.' });
       }
-      await assertReleaseAccess(req.user, Number(req.params.id));
       const result = await execute(
         `INSERT INTO marcos (release_id, descricao, data_planeada) VALUES (?, ?, ?)`,
-        [Number(req.params.id), name, target_date],
+        [release.id, name.trim(), target_date],
       );
       res
         .status(201)

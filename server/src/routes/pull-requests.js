@@ -1,7 +1,7 @@
 import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRoles } from '../auth.js';
 import { loadFeatureRowByCode } from '../helpers.js';
-import { parsePullRequestReference } from '../pull-requests.js';
+import { assertPullRequestExists, parsePullRequestReference } from '../pull-requests.js';
 import { asyncHandler } from './http.js';
 import { assertFeatureAccess } from './access.js';
 
@@ -64,6 +64,7 @@ export function registerPullRequestsRoutes(router) {
         if (!story) return res.status(404).json({ error: 'User story não pertence à funcionalidade' });
       }
 
+      await assertPullRequestExists(parsed);
       try {
         const pullRequestId = await withTransaction(async (tx) => {
           await tx.queryOne('SELECT id FROM funcionalidades WHERE id = ? FOR UPDATE', [feature.id]);

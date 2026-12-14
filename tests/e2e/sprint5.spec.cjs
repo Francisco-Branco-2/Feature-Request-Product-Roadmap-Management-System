@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const users = {
   rui: 'rui.antunes@beiradistribuicao.pt', ana: 'ana.silva@norte.pt',
   marta: 'marta.ferreira@nimbo.pt', ines: 'ines.carvalho@nimbo.pt',
-  paulo: 'paulo.mendes@nimbo.pt', vazio: 'cliente1@demo.pt'
+  paulo: 'paulo.mendes@nimbo.pt', sofia: 'sofia.e2e@demo.pt', vazio: 'cliente1@demo.pt'
 };
 async function enter(page, role, path) {
   await page.goto('/login');
@@ -22,8 +22,11 @@ async function fillRequest(page, title, need, benefit) {
   await page.locator('form textarea').nth(1).fill(benefit);
 }
 async function search(page, term) {
-  await page.locator('form input').fill(term);
-  const loaded = page.waitForResponse(r => r.url().endsWith('/requests/search?q=' + encodeURIComponent(term)) && r.ok());
+  await page.getByRole('textbox', { name: 'Pesquisar por texto' }).fill(term);
+  const loaded = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/requests/search' && url.searchParams.get('q') === term && response.ok();
+  });
   await submit(page);
   await loaded;
 }
@@ -127,9 +130,9 @@ test('TC-05.1 Resposta ao esclarecimento persiste na discussão', async ({page})
   const answer = 'O relatório deve incluir o IVA por cliente. ' + randomUUID();
   await page.locator('textarea').fill(answer);
   await button(page,'Responder').click();
-  await expect(page.getByText(answer,{exact:true})).toBeVisible();
+  await expect(page.locator('.card').filter({ has: page.getByRole('heading', { name: /Esclarecimentos e comentários/i }) }).getByText(answer,{exact:true})).toBeVisible();
   await page.reload();
-  await expect(page.getByText(answer,{exact:true})).toBeVisible();
+  await expect(page.locator('.card').filter({ has: page.getByRole('heading', { name: /Esclarecimentos e comentários/i }) }).getByText(answer,{exact:true})).toBeVisible();
 });
 
 for (const [id,label,control] of [
@@ -667,7 +670,8 @@ test('TC-06.3 Ligação para o pedido requer autenticação', async ({page}) => 
   await page.locator('#email').fill(users.rui);
   await page.locator('#password').fill('demo123');
   await submit(page);
-  await expect(page).toHaveURL(/customer\/requests$/);
+  await expect(page).toHaveURL(/customer\/requests\/142$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('#142');
 });
 
 test('TC-13.2 Estimativa de funcionalidade com pedido pendente', async ({page}) => {
@@ -679,4 +683,484 @@ test('TC-13.2 Estimativa de funcionalidade com pedido pendente', async ({page}) 
   await expect(page.getByText(/pedido.*admitido para análise/i)).toBeVisible();
   await page.reload();
   await expect(points).toHaveValue(original);
+});
+
+async function apiSession(request, role) {
+  const login = await request.post('/api/auth/login', {
+    data: { email: users[role] ?? role, password: 'demo123' },
+  });
+  expect(login.ok()).toBe(true);
+  const { token } = await login.json();
+  return (method, path, data) => request.fetch('/api' + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + token },
+    ...(data === undefined ? {} : { data }),
+  });
+}
+
+async function newRequest(api, title = 'Pedido de teste ' + randomUUID()) {
+  const response = await api('POST', '/requests', {
+    title,
+    need: 'Exportar o relatório mensal',
+    benefit: 'Poupar tempo',
+  });
+  expect(response.status()).toBe(201);
+  return response.json();
+}
+
+async function notificationEmail(request, privateRequest = false) {
+  const mailpitUrl = process.env.ERPRMS_TEST_MAILPIT_URL;
+  expect(mailpitUrl, 'Executar com npm run test:acceptance para iniciar o Mailpit').toBeTruthy();
+  const customer = await apiSession(request, 'rui');
+  const po = await apiSession(request, 'marta');
+  const { number } = await newRequest(customer);
+  const reason = 'Decisão de teste ' + randomUUID();
+  const changed = await po('PATCH', '/requests/' + number, {
+    status: 'rejected',
+    visibility: privateRequest ? 'private' : 'public',
+    rejection_reason: reason,
+  });
+  expect(changed.ok()).toBe(true);
+
+  let messageId;
+  await expect.poll(async () => {
+    const result = await request.get(mailpitUrl + '/api/v1/search', {
+      params: { query: 'subject:"Pedido #' + number + ' rejeitado"' },
+    });
+    if (!result.ok()) return undefined;
+    const { messages } = await result.json();
+    messageId = messages?.find((message) =>
+      message.Subject === 'Pedido #' + number + ' rejeitado' &&
+      message.To?.some(({ Address }) => Address === users.rui),
+    )?.ID;
+    return messageId;
+  }, { timeout: 20000 }).toBeTruthy();
+
+  const message = await request.get(mailpitUrl + '/api/v1/message/' + messageId);
+  expect(message.ok()).toBe(true);
+  const { Text } = await message.json();
+  expect(Text).toContain(reason);
+  const target = new URL(Text.match(/https?:\/\/[^\s]+/)?.[0]);
+  expect(target.pathname).toBe('/customer/requests/' + number);
+  return { target: target.pathname + target.search + target.hash, reason };
+}
+
+test('TC-06.1 Mailpit recebe a alteração de estado e ligação para o pedido', async ({ request }) => {
+  await notificationEmail(request);
+});
+
+test('TC-06.2 Ligação do email mostra a alteração ao cliente autenticado', async ({ page, request }) => {
+  const { target, reason } = await notificationEmail(request);
+  await enter(page, 'rui', target);
+  await expect(page.getByText(reason, { exact: true })).toBeVisible();
+  await expect(page.locator('.pill').filter({ hasText: /^rejeitado$/i })).toBeVisible();
+});
+
+test('TC-06.4 Ligação do email de pedido privado recusa outro cliente', async ({ page, request }) => {
+  const { target, reason } = await notificationEmail(request, true);
+  await enter(page, 'ana', target);
+  await expect(page.getByRole('alert')).toContainText('Não tem permissão');
+  await expect(page.getByText(reason, { exact: true })).toHaveCount(0);
+});
+
+for (const variant of [
+  { id: '09.1', name: 'Editar e consultar o histórico', submit: true, text: 'Nova descrição validada' },
+  { id: '09.2', name: 'Impedir descrição vazia', submit: true, text: ' ' },
+  { id: '09.3', name: 'Cancelar a edição sem alterar o histórico', submit: false, text: 'Descrição cancelada' },
+]) {
+  test('TC-' + variant.id + ' ' + variant.name, async ({ page, request }) => {
+    const po = await apiSession(request, 'marta');
+    const customer = await apiSession(request, 'rui');
+    const original = await newRequest(customer);
+    const path = '/requests/' + original.number;
+    const before = await (await po('GET', path)).json();
+    await enter(page, 'marta', '/po' + path);
+    await button(page, 'Editar descrição').click();
+    await page.getByLabel('Necessidade', { exact: true }).fill(variant.text);
+    if (variant.submit) await button(page, 'Guardar descrição').click();
+    else await button(page, 'Cancelar').click();
+    if (variant.id === '09.2') {
+      await expect(page.getByText(/descrição.*obrigatória/i)).toBeVisible();
+    } else {
+      await expect(button(page, 'Editar descrição')).toBeVisible();
+    }
+    const after = await (await po('GET', path)).json();
+    if (variant.id === '09.1') {
+      expect(after.need).toBe(variant.text);
+      expect(after.history).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          previous_value: before.need, new_value: variant.text,
+          actor_name: 'Marta Ferreira', created_at: expect.any(String),
+        }),
+      ]));
+      await button(page, 'Histórico').click();
+      await expect(page.getByText('Novo: ' + variant.text, { exact: true })).toBeVisible();
+    } else {
+      expect(after.need).toBe(before.need);
+      expect(after.history).toEqual(before.history);
+    }
+  });
+}
+
+test('TC-16.1 Sprint sem equipa aparece na listagem e permite incluir e remover uma funcionalidade', async ({ page, request }) => {
+  const po = await apiSession(request, 'marta');
+  const created = await po('POST', '/sprints', {
+    start_date: '2034-01-02', end_date: '2034-01-16', capacity: 100,
+  });
+  expect(created.status()).toBe(201);
+  const sprint = await created.json();
+  expect(sprint.team_id).toBeNull();
+  const path = '/sprints/' + sprint.id + '/features/F-142';
+  const original = await (await po('GET', '/features/F-142')).json();
+  await enter(page, 'marta', '/po/backlog');
+  const feature = page.getByRole('row').filter({ hasText: 'F-142' });
+  await expect(feature.getByRole('option', { name: new RegExp('Sprint ' + sprint.number + ' ·') })).toHaveCount(1);
+  try {
+    expect((await po('POST', path)).ok()).toBe(true);
+    await page.reload();
+    await expect(feature.locator('select').last()).toHaveValue(String(sprint.id));
+    expect((await po('DELETE', path)).ok()).toBe(true);
+    const updated = await (await po('GET', '/features/F-142')).json();
+    expect(updated.sprint_id).toBeNull();
+  } finally {
+    if (original.sprint_id) {
+      expect((await po('POST', '/sprints/' + original.sprint_id + '/features/F-142')).ok()).toBe(true);
+    }
+  }
+});
+
+const knownPrUrl = 'https://github.com/Francisco-Branco-2/Feature-Request-Product-Roadmap-Management-System/pull/1';
+const prLinksPath = '/features/F-142/pull-requests';
+
+async function associatePullRequest(api) {
+  const feature = await (await api('GET', '/features/F-142')).json();
+  expect(feature.user_story?.id).toBeTruthy();
+  return api('POST', prLinksPath, { reference: knownPrUrl, user_story_id: feature.user_story.id });
+}
+
+test('TC-25.1 Pull request existente fica visível na história', async ({ page, request }) => {
+  const developer = await apiSession(request, 'ines');
+  const created = await associatePullRequest(developer);
+  expect(created.status()).toBe(201);
+  const saved = await created.json();
+  try {
+    await enter(page, 'ines', '/dev/features/F-142');
+    await expect(page.locator('a[href="' + knownPrUrl + '"]')).toBeVisible();
+    expect(saved.user_story_id).toBeTruthy();
+  } finally {
+    expect((await developer('DELETE', prLinksPath + '/' + saved.id)).ok()).toBe(true);
+  }
+});
+
+test('TC-25.2 Referência vazia ou inexistente é rejeitada', async ({ page, request }) => {
+  const developer = await apiSession(request, 'ines');
+  const before = await (await developer('GET', prLinksPath)).json();
+  await enter(page, 'ines', '/dev/features/F-142');
+  await button(page, 'Associar').click();
+  await expect(page.getByText(/indique uma referência válida/i)).toBeVisible();
+  await page.getByLabel('Referência do pull request').fill(knownPrUrl + '999999999');
+  await button(page, 'Associar').click();
+  await expect(page.getByText(/pull request não foi encontrado/i)).toBeVisible();
+  const after = await (await developer('GET', prLinksPath)).json();
+  expect(after).toEqual(before);
+});
+
+test('TC-25.3 Associação repetida é recusada e deixa só uma ligação', async ({ request }) => {
+  const developer = await apiSession(request, 'ines');
+  const created = await associatePullRequest(developer);
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  try {
+    const duplicate = await associatePullRequest(developer);
+    expect(duplicate.status()).toBe(409);
+    const links = await (await developer('GET', prLinksPath)).json();
+    expect(links.filter((link) => link.url === knownPrUrl)).toHaveLength(1);
+  } finally {
+    expect((await developer('DELETE', prLinksPath + '/' + id)).ok()).toBe(true);
+  }
+});
+
+test('TC-08.1 Etiqueta persiste no pedido e permite filtrar a listagem', async ({ request }) => {
+  const po = await apiSession(request, 'marta');
+  const customer = await apiSession(request, 'rui');
+  const { number } = await newRequest(customer);
+  const created = await po('POST', '/tags', { name: 'Etiqueta ' + randomUUID() });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  expect((await po('POST', '/requests/' + number + '/tags', { tag_id: id })).status()).toBe(201);
+  const filtered = await (await po('GET', '/requests?tag_id=' + id)).json();
+  expect(filtered.map((item) => item.number)).toEqual([number]);
+  expect((await po('DELETE', '/requests/' + number + '/tags/' + id)).ok()).toBe(true);
+  expect(await (await po('GET', '/requests?tag_id=' + id)).json()).toEqual([]);
+});
+
+test('TC-08.2 Repetir etiqueta não cria uma segunda associação', async ({ request }) => {
+  const po = await apiSession(request, 'marta');
+  const details = await (await po('GET', '/requests/142')).json();
+  const id = details.tags[0].id;
+  expect((await po('POST', '/requests/142/tags', { tag_id: id })).status()).toBe(409);
+  expect((await (await po('GET', '/requests/142')).json()).tags.filter((tag) => tag.id === id)).toHaveLength(1);
+});
+
+test('TC-08.3 Etiqueta vazia apresenta mensagem e não é criada', async ({ page, request }) => {
+  const po = await apiSession(request, 'marta');
+  const before = await (await po('GET', '/tags')).json();
+  await enter(page, 'marta', '/po/requests/142');
+  await button(page, 'Criar e associar').click();
+  await expect(page.getByText(/nome da etiqueta é obrigatório/i)).toBeVisible();
+  expect(await (await po('GET', '/tags')).json()).toEqual(before);
+});
+
+async function admittedFeature(request, estimate) {
+  const po = await apiSession(request, 'marta');
+  const customer = await apiSession(request, 'rui');
+  const { number } = await newRequest(customer);
+  expect((await po('PATCH', '/requests/' + number, {
+    status: 'admitted', rejection_reason: 'Tem interesse para o produto',
+  })).ok()).toBe(true);
+  const code = 'F-' + number;
+  if (estimate !== undefined) {
+    expect((await po('PATCH', '/features/' + code, { estimate_points: estimate })).ok()).toBe(true);
+  }
+  return { po, code };
+}
+
+for (const scenario of [
+  { id: '16.2', name: 'Sprint rejeita funcionalidade sem estimativa', estimate: undefined, expected: 400 },
+  { id: '16.3', name: 'Sprint rejeita esforço acima da capacidade', estimate: 5, expected: 409 },
+]) {
+  test('TC-' + scenario.id + ' ' + scenario.name, async ({ request }) => {
+    const { po, code } = await admittedFeature(request, scenario.estimate);
+    const created = await po('POST', '/sprints', { start_date: '2034-05-01', end_date: '2034-05-14', capacity: 1 });
+    expect(created.status()).toBe(201);
+    const sprint = await created.json();
+    const response = await po('POST', '/sprints/' + sprint.id + '/features/' + code);
+    expect(response.status()).toBe(scenario.expected);
+    expect((await response.json()).error).toMatch(scenario.expected === 400 ? /estimate/i : /capacity/i);
+    expect((await (await po('GET', '/features/' + code)).json()).sprint_id).toBeNull();
+  });
+}
+
+test('TC-17.2 Programadora da equipa sem atribuição não pode alterar o estado', async ({ page, request }) => {
+  const developer = await apiSession(request, 'sofia');
+  await enter(page, 'sofia', '/dev/features/F-142');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('F-142');
+  await expect(page.getByRole('combobox', { name: 'Estado', exact: true })).toHaveCount(0);
+  expect((await developer('PATCH', '/features/F-142', { status: 'done' })).status()).toBe(403);
+});
+
+for (const scenario of [
+  { id: '18.1', name: 'Equipa autorizada recebe a funcionalidade', estimate: 2, expected: 200 },
+  { id: '18.2', name: 'Equipa sem capacidade recusa a funcionalidade', estimate: 99, expected: 409 },
+  { id: '18.3', name: 'Equipa recusa a funcionalidade sem estimativa', estimate: undefined, expected: 400 },
+]) {
+  test('TC-' + scenario.id + ' ' + scenario.name, async ({ request }) => {
+    const pm = await apiSession(request, 'paulo');
+    const { code } = await admittedFeature(request, scenario.estimate);
+    const teams = await (await pm('GET', '/teams')).json();
+    const team = teams.find((item) => item.capacity != null && item.capacity - item.used >= 2);
+    expect(team).toBeTruthy();
+    const response = await pm('PATCH', '/features/' + code, { team_id: team.id });
+    expect(response.status()).toBe(scenario.expected);
+    if (scenario.expected !== 200) {
+      expect((await response.json()).error).toMatch(scenario.expected === 400 ? /estimate/i : /capacity/i);
+    }
+    const saved = await (await pm('GET', '/features/' + code)).json();
+    expect(saved.team_id).toBe(scenario.expected === 200 ? team.id : null);
+  });
+}
+
+for (const scenario of [
+  { id: '19.1', name: 'Release recebe funcionalidade e atualiza o roadmap', estimate: 2, expected: 200 },
+  { id: '19.2', name: 'Release recusa funcionalidade sem estimativa', estimate: undefined, expected: 400 },
+  { id: '19.3', name: 'Release recusa esforço acima da capacidade', estimate: 5, expected: 409 },
+]) {
+  test('TC-' + scenario.id + ' ' + scenario.name, async ({ request }) => {
+    const pm = await apiSession(request, 'paulo');
+    const { code } = await admittedFeature(request, scenario.estimate);
+    const created = await pm('POST', '/releases', {
+      name: 'Release teste ' + randomUUID(), start_date: '2035-02-01', end_date: '2035-02-28',
+      capacity: scenario.expected === 200 ? 10 : 1,
+    });
+    expect(created.status()).toBe(201);
+    const release = await created.json();
+    const response = await pm('POST', '/releases/' + release.id + '/features/' + code);
+    expect(response.status()).toBe(scenario.expected);
+    if (scenario.expected !== 200) {
+      expect((await response.json()).error).toMatch(scenario.expected === 400 ? /estimate/i : /capacity/i);
+    }
+    const plan = await (await pm('GET', '/roadmap?from=2035-02-01&to=2035-02-28')).json();
+    expect(plan.items.some((feature) => feature.code === code)).toBe(scenario.expected === 200);
+  });
+}
+
+test('TC-22.1 Dependência persiste até ser removida', async ({ request }) => {
+  const dev = await apiSession(request, 'ines');
+  const path = '/features/F-142/dependencies';
+  expect((await dev('POST', path, { dependency_code: 'F-133' })).status()).toBe(201);
+  try {
+    expect((await (await dev('GET', path)).json()).some((item) => item.code === 'F-133')).toBe(true);
+  } finally {
+    expect((await dev('DELETE', path + '/F-133')).ok()).toBe(true);
+  }
+});
+
+test('TC-22.2 Ciclos diretos e indiretos não criam dependências', async ({ request }) => {
+  const dev = await apiSession(request, 'ines');
+  const path = '/features/F-142/dependencies';
+  expect((await dev('POST', path, { dependency_code: 'F-151' })).status()).toBe(409);
+  expect((await dev('POST', path, { dependency_code: 'F-133' })).status()).toBe(201);
+  try {
+    const rejected = await dev('POST', '/features/F-133/dependencies', { dependency_code: 'F-151' });
+    expect(rejected.status()).toBe(409);
+    expect((await (await dev('GET', '/features/F-133/dependencies')).json()).some((item) => item.code === 'F-151')).toBe(false);
+  } finally {
+    expect((await dev('DELETE', path + '/F-133')).ok()).toBe(true);
+  }
+});
+
+test('TC-22.3 Funcionalidade não pode depender de si própria', async ({ request }) => {
+  const dev = await apiSession(request, 'ines');
+  const path = '/features/F-142/dependencies';
+  expect((await dev('POST', path, { dependency_code: 'F-142' })).status()).toBe(400);
+  expect((await (await dev('GET', path)).json()).some((item) => item.code === 'F-142')).toBe(false);
+});
+
+test('TC-26.1 Histórico mostra conteúdo, autoria e data à programadora', async ({page, request}) => {
+  const dev = await apiSession(request, 'ines');
+  const history = await (await dev('GET', '/features/F-142/history')).json();
+  const entry = history.find((item) => item.changed_content);
+  expect(entry).toEqual(expect.objectContaining({ author_name: expect.any(String), created_at: expect.any(String) }));
+  await enter(page, 'ines', '/dev/features/F-142');
+  const panel = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Histórico de alterações' }) });
+  await expect(panel.getByText(entry.author_name, { exact: true }).first()).toBeVisible();
+  await expect(panel.getByText(entry.changed_content, { exact: false }).first()).toBeVisible();
+  await expect(panel.locator('time').first()).toHaveAttribute('datetime', /[0-9]{4}-[0-9]{2}-[0-9]{2}/);
+});
+
+test('TC-26.2 Funcionalidade sem alterações mostra mensagem', async ({ page, request }) => {
+  const dev = await apiSession(request, 'ines');
+  expect(await (await dev('GET', '/features/F-190/history')).json()).toEqual([]);
+  await enter(page, 'ines', '/dev/features/F-190');
+  await expect(page.getByText('Esta funcionalidade ainda não tem alterações registadas.')).toBeVisible();
+});
+
+test('TC-27.2 Menção sem acesso mostra aviso e não cria notificação', async ({ page, request }) => {
+  const customer = await apiSession(request, 'ana');
+  const before = await (await customer('GET', '/notifications')).json();
+  const message = '@Ana Silva verificação ' + randomUUID();
+  await enter(page, 'ines', '/dev/features/F-142');
+  await page.locator('textarea').fill(message);
+  await button(page, 'Enviar').click();
+  await expect(page.getByText(/não é possível mencionar/i)).toBeVisible();
+  const after = await (await customer('GET', '/notifications')).json();
+  expect(after).toEqual(before);
+});
+
+test('TC-28.2 Equipa fora da lista do utilizador é recusada', async ({ page, request }) => {
+  const pm = await apiSession(request, 'paulo');
+  const dev = await apiSession(request, 'ines');
+  const teams = await (await pm('GET', '/teams')).json();
+  const other = teams.find((team) => team.name === 'Equipa Faturação');
+  expect((await dev('GET', '/team?team_id=' + other.id)).status()).toBe(403);
+  await enter(page, 'ines', '/dev/workspace?team_id=' + other.id);
+  await expect(page.getByRole('alert')).toContainText('Não tem permissão');
+});
+
+test('TC-29.1 O dashboard apresenta métricas do intervalo com atividade', async ({ page, request }) => {
+  const pm = await apiSession(request, 'paulo');
+  const from = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+  const to = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const expected = await (await pm('GET', '/metrics?from=' + from + '&to=' + to)).json();
+  expect(expected.submitted).toBeGreaterThan(0);
+  await enter(page, 'paulo', '/pm/metrics');
+  const dates = page.locator('input[type=date]');
+  await dates.first().fill(from);
+  await dates.last().fill(to);
+  const filtered = page.waitForResponse((response) =>
+    new URL(response.url()).searchParams.get('from') === from &&
+    new URL(response.url()).pathname === '/api/metrics' && response.ok(),
+  );
+  await button(page, 'Aplicar período').click();
+  await filtered;
+  const values = page.locator('.metric .value');
+  await expect(values.nth(0)).toHaveText(String(expected.submitted));
+  await expect(values.nth(1)).toHaveText(String(expected.admitted));
+  await expect(values.nth(2)).toHaveText(String(expected.rejected));
+  await expect(values.nth(6)).toHaveText(expected.roadmapProgress + '%');
+});
+
+async function prepareMerge(page, first, second) {
+  await enter(page, 'marta', '/po/merge');
+  await page.locator('select').nth(0).selectOption(String(first));
+  await page.locator('select').nth(1).selectOption(String(second));
+  await button(page, 'Fundir pedidos').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+test('TC-30.1 Fusão deduplica votos e preserva a restrição do comentário de origem', async ({ page, request }) => {
+  const po = await apiSession(request, 'marta');
+  const rui = await apiSession(request, 'rui');
+  const ana = await apiSession(request, 'ana');
+  const a = await newRequest(rui);
+  const b = await newRequest(rui);
+  const voters = await Promise.all(['cliente2@demo.pt','cliente3@demo.pt','cliente4@demo.pt','cliente5@demo.pt','cliente6@demo.pt'].map((email) => apiSession(request, email)));
+  for (const voter of [rui, ana, ...voters.slice(0, 3)]) {
+    expect((await voter('POST', '/requests/' + a.number + '/vote')).ok()).toBe(true);
+  }
+  for (const voter of [rui, ...voters.slice(3)]) {
+    expect((await voter('POST', '/requests/' + b.number + '/vote')).ok()).toBe(true);
+  }
+  expect((await po('PATCH', '/requests/' + b.number, { visibility: 'private' })).ok()).toBe(true);
+  const editedNeed = 'Necessidade privada revista ' + randomUUID();
+  expect((await po('PATCH', '/requests/' + b.number + '/description', { need: editedNeed })).ok()).toBe(true);
+  const comment = 'Nota privada de fusão ' + randomUUID();
+  expect((await po('POST', '/requests/' + b.number + '/comments', { body: comment, kind: 'clarification' })).ok()).toBe(true);
+  await prepareMerge(page, a.number, b.number);
+  await button(page, 'Confirmar fusão').click();
+  await expect(page.getByText('Pedidos fundidos')).toBeVisible();
+  const primary = await (await rui('GET', '/requests/' + a.number)).json();
+  const other = await (await ana('GET', '/requests/' + a.number)).json();
+  const secondary = await (await po('GET', '/requests/' + b.number)).json();
+  expect(primary.visibility).toBe('public');
+  expect(primary.votes).toBe(7);
+  expect(primary.comments.some((entry) => entry.body === comment)).toBe(true);
+  expect(primary.history.some((entry) => entry.new_value === editedNeed)).toBe(true);
+  expect(other.comments.some((entry) => entry.body === comment)).toBe(false);
+  expect(other.history.some((entry) => entry.new_value === editedNeed)).toBe(false);
+  expect(secondary.merged_into_id).toBe(a.number);
+});
+
+test('TC-30.3 Cancelar a fusão deixa os dois pedidos intactos', async ({ page, request }) => {
+  const po = await apiSession(request, 'marta');
+  const customer = await apiSession(request, 'rui');
+  const a = await newRequest(customer);
+  const b = await newRequest(customer);
+  const snapshot = async () => Promise.all([a, b].map(async (item) => {
+    const record = await (await po('GET', '/requests/' + item.number)).json();
+    return { status: record.status, votes: record.votes, merged_into_id: record.merged_into_id, history: record.history };
+  }));
+  const before = await snapshot();
+  await prepareMerge(page, a.number, b.number);
+  await button(page, 'Cancelar').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await snapshot()).toEqual(before);
+});
+
+test('TC-33.1 Admissão com justificação aparece no backlog e para o cliente', async ({ page, request }) => {
+  const po = await apiSession(request, 'marta');
+  const customer = await apiSession(request, 'rui');
+  const { number } = await newRequest(customer);
+  await enter(page, 'marta', '/po/requests/' + number);
+  const admit = page.getByRole('button', { name: /admitir/i });
+  await admit.click();
+  const dialog = page.locator('.modal');
+  await dialog.getByLabel('Justificação').fill('Pedido alinhado com o produto.');
+  await dialog.getByRole('button', { name: /admitir/i }).click();
+  await expect(page.getByText('Pedido admitido', { exact: true })).toBeVisible();
+  const backlog = await (await po('GET', '/backlog')).json();
+  expect(backlog.map((feature) => feature.code)).toContain('F-' + number);
+  const visible = await (await customer('GET', '/requests/' + number)).json();
+  expect(visible.status).toBe('admitted');
+  expect(visible.decision_reason).toBe('Pedido alinhado com o produto.');
 });

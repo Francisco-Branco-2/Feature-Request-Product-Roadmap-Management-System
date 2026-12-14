@@ -81,7 +81,10 @@ export default function FeatureDetail() {
             <h3 style={{ marginTop: 0 }}>{lang === 'pt' ? 'Estado e estimativa' : 'Status & estimate'}</h3>
             <div className="field">
               <label>{t('status')}</label>
-              <select
+              {user?.role === 'developer' && data.assignee_id !== user.id ? (
+                <span>{data.status}</span>
+              ) : (
+              <select aria-label={t('status')}
                 value={data.status}
                 onChange={async (e) => {
                   await api(`/features/${code}`, {
@@ -97,6 +100,7 @@ export default function FeatureDetail() {
                 <option value="in_development">in_development</option>
                 <option value="done">done</option>
               </select>
+              )}
             </div>
             <div className="field">
               <label>{lang === 'pt' ? 'Pontos' : 'Points'}</label>
@@ -106,12 +110,16 @@ export default function FeatureDetail() {
               className="btn"
               type="button"
               onClick={async () => {
-                await api(`/features/${code}`, {
-                  method: 'PATCH',
-                  body: JSON.stringify({ estimate_points: estimate }),
-                });
-                toast.show(lang === 'pt' ? 'Estimativa guardada' : 'Estimate saved');
-                load();
+                try {
+                  await api(`/features/${code}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ estimate_points: estimate }),
+                  });
+                  toast.show(lang === 'pt' ? 'Estimativa guardada' : 'Estimate saved');
+                  load();
+                } catch (error) {
+                  toast.show(error.message || t('error'));
+                }
               }}
             >
               {t('save')}
@@ -137,6 +145,11 @@ export default function FeatureDetail() {
               <p>
                 Como {data.user_story.as_a}, pretendo {data.user_story.i_want}, para {data.user_story.so_that}.
               </p>
+              {!!data.user_story.criteria?.length && (
+                <ul>
+                  {data.user_story.criteria.map((criterion) => <li key={criterion.code}>{criterion.text}</li>)}
+                </ul>
+              )}
             </div>
           ) : null}
           <FeatureDependencies
@@ -179,13 +192,17 @@ export default function FeatureDetail() {
             type="button"
             style={{ marginTop: 8 }}
             onClick={async () => {
-              await api(`/features/${code}/discussions`, {
-                method: 'POST',
-                body: JSON.stringify({ body: msg }),
-              });
-              setMsg('');
-              toast.show(lang === 'pt' ? 'Mensagem publicada' : 'Message posted');
-              load();
+              try {
+                const published = await api(`/features/${code}/discussions`, {
+                  method: 'POST',
+                  body: JSON.stringify({ body: msg }),
+                });
+                setMsg('');
+                toast.show(published.mention_warning ?? (lang === 'pt' ? 'Mensagem publicada' : 'Message posted'));
+                load();
+              } catch (error) {
+                toast.show(error.message || t('error'));
+              }
             }}
           >
             {t('send')}

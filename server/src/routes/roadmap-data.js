@@ -68,11 +68,16 @@ export async function loadRoadmapData(from, to, user) {
       milestoneMap.get(Number(milestone.release_id)).push(mapMilestone(milestone));
     }
   }
-  const releases = releaseRows.map((row) => ({
-    ...mapRelease(row),
-    milestones: milestoneMap.get(Number(row.id)),
-    features: featuresByRelease.get(Number(row.id)),
-  }));
+  const releases = releaseRows.map((row) => {
+    const features = featuresByRelease.get(Number(row.id));
+    const completed = features.filter((feature) => feature.status === 'done').length;
+    return {
+      ...mapRelease(row),
+      milestones: milestoneMap.get(Number(row.id)),
+      features,
+      progress: features.length ? Math.round(completed / features.length * 100) : 0,
+    };
+  });
   const items = releases.flatMap((release) => release.features);
   const byQuarter = {};
   for (const item of items) {

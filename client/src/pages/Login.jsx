@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { homeForRole, useAuth } from '../hooks/useAuth';
 import { useI18n } from '../hooks/useI18n';
 import { LangToggle } from '../components/StatusPill';
@@ -9,21 +9,28 @@ export default function Login() {
   const { t } = useI18n();
   const { signIn, user } = useAuth();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (user) navigate(homeForRole(user.role), { replace: true });
-  }, [user, navigate]);
+    if (!user) return;
+    const home = homeForRole(user.role);
+    const section = home.split('/')[1];
+    const returnTo = state?.returnTo;
+    const destination = section && typeof returnTo === 'string' && returnTo.startsWith('/' + section + '/')
+      ? returnTo
+      : home;
+    navigate(destination, { replace: true });
+  }, [user, state, navigate]);
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const u = await signIn(email, password);
-      navigate(homeForRole(u.role));
+      await signIn(email, password);
     } catch {
       toast.show(t('error'));
     } finally {

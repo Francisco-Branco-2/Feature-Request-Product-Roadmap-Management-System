@@ -16,9 +16,10 @@ export default function PoRequestDetail() {
   const [tags, setTags] = useState([]);
   const [newTagName, setNewTagName] = useState('');
   const [tab, setTab] = useState('triage');
+  const [description, setDescription] = useState(null);
   const [question, setQuestion] = useState('');
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState('');
+  const [decision, setDecision] = useState(null);
+  const [decisionReason, setDecisionReason] = useState('');
   const [form, setForm] = useState({
     category_id: '',
     business_value: 'high',
@@ -62,15 +63,22 @@ export default function PoRequestDetail() {
   };
 
   useEffect(() => {
+    setDescription(null);
     load().catch(() => {});
   }, [number]);
 
   if (!data) return <p>{t('loading')}</p>;
 
   const patch = async (body, msg) => {
-    await api(`/requests/${number}`, { method: 'PATCH', body: JSON.stringify(body) });
-    toast.show(msg);
-    load();
+    try {
+      await api(`/requests/${number}`, { method: 'PATCH', body: JSON.stringify(body) });
+      toast.show(msg);
+      await load();
+      return true;
+    } catch (error) {
+      toast.show(error.message || t('error'));
+      return false;
+    }
   };
 
   return (
@@ -107,19 +115,53 @@ export default function PoRequestDetail() {
       {tab === 'triage' && (
         <div className="grid-2">
           <div className="card stack">
-            <div>
-              <strong>{lang === 'pt' ? 'Necessidade' : 'Need'}</strong>
-              <p>{data.need}</p>
-            </div>
-            <div>
-              <strong>{lang === 'pt' ? 'Benefício' : 'Benefit'}</strong>
-              <p>{data.benefit}</p>
-            </div>
+            {description ? (
+              <form className="stack" onSubmit={async (event) => {
+                event.preventDefault();
+                try {
+                  await api(`/requests/${number}/description`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(description),
+                  });
+                  setDescription(null);
+                  await load();
+                } catch (error) {
+                  toast.show(error.message || t('error'));
+                }
+              }}>
+                <label className="field">
+                  {lang === 'pt' ? 'Necessidade' : 'Need'}
+                  <textarea aria-label={lang === 'pt' ? 'Necessidade' : 'Need'} maxLength={2000} value={description.need} onChange={(event) => setDescription({ ...description, need: event.target.value })} />
+                </label>
+                <label className="field">
+                  {lang === 'pt' ? 'Benefício' : 'Benefit'}
+                  <textarea aria-label={lang === 'pt' ? 'Benefício' : 'Benefit'} maxLength={2000} value={description.benefit} onChange={(event) => setDescription({ ...description, benefit: event.target.value })} />
+                </label>
+                <div className="row">
+                  <button className="btn btn-primary" type="submit">{lang === 'pt' ? 'Guardar descrição' : 'Save description'}</button>
+                  <button className="btn" type="button" onClick={() => setDescription(null)}>{t('cancel')}</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div>
+                  <strong>{lang === 'pt' ? 'Necessidade' : 'Need'}</strong>
+                  <p>{data.need}</p>
+                </div>
+                <div>
+                  <strong>{lang === 'pt' ? 'Benefício' : 'Benefit'}</strong>
+                  <p>{data.benefit}</p>
+                </div>
+                <button className="btn btn-sm" type="button" onClick={() => setDescription({ need: data.need, benefit: data.benefit })}>
+                  {lang === 'pt' ? 'Editar descrição' : 'Edit description'}
+                </button>
+              </>
+            )}
             <div className="field">
               <label>{lang === 'pt' ? 'Categoria' : 'Category'}</label>
               <select
                 value={form.category_id}
-                onChange={(e) => setForm({ ...form, category_id: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, category_id: e.target.value ? Number(e.target.value) : '' })}
               >
                 <option value="">—</option>
                 {categories.map((c) => (
@@ -197,7 +239,7 @@ export default function PoRequestDetail() {
                     onChange={(event) => setNewTagName(event.target.value)}
                     placeholder={lang === 'pt' ? 'Nova etiqueta' : 'New tag'}
                   />
-                  <button className="btn btn-sm" type="submit" disabled={!newTagName.trim()}>
+                  <button className="btn btn-sm" type="submit">
                     {lang === 'pt' ? 'Criar e associar' : 'Create and assign'}
                   </button>
                 </form>
@@ -207,22 +249,20 @@ export default function PoRequestDetail() {
               <button
                 className="btn btn-primary"
                 type="button"
-                onClick={() =>
-                  patch(
-                    { ...form, status: 'admitted' },
-                    lang === 'pt' ? 'Pedido admitido' : 'Request admitted',
-                  )
-                }
+                onClick={() => { setDecisionReason(''); setDecision('admitted'); }}
               >
                 {t('admit')}
               </button>
-              <button className="btn btn-danger" type="button" onClick={() => setRejectOpen(true)}>
+              <button className="btn btn-danger" type="button" onClick={() => { setDecisionReason(''); setDecision('rejected'); }}>
                 {t('reject')}
               </button>
               <button
                 className="btn"
                 type="button"
-                onClick={() => patch(form, lang === 'pt' ? 'Descrição guardada' : 'Saved')}
+                onClick={() => patch({
+                  visibility: form.visibility,
+                  ...(form.category_id || form.visibility === data.visibility ? { category_id: form.category_id } : {}),
+                }, lang === 'pt' ? 'Descrição guardada' : 'Saved')}
               >
                 {t('save')}
               </button>
@@ -276,36 +316,48 @@ export default function PoRequestDetail() {
               <div className="muted">
                 {h.created_at ? new Date(`${String(h.created_at).slice(0, 19).replace(' ', 'T')}Z`).toLocaleString(lang === 'pt' ? 'pt-PT' : 'en-US') : '—'}
               </div>
-              <div className="muted">{h.detail}</div>
+              {['necessidade', 'beneficio'].includes(h.action) && h.previous_value != null ? (
+                <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>
+                  <div>{lang === 'pt' ? 'Anterior' : 'Previous'}: {h.previous_value}</div>
+                  <div>{lang === 'pt' ? 'Novo' : 'New'}: {h.new_value}</div>
+                </div>
+              ) : <div className="muted">{h.detail}</div>}
             </div>
           ))}
         </div>
       )}
 
-      {rejectOpen ? (
-        <div className="modal-backdrop" onClick={() => setRejectOpen(false)}>
+      {decision ? (
+        <div className="modal-backdrop" onClick={() => setDecision(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>{lang === 'pt' ? 'Rejeitar pedido' : 'Reject request'}</h3>
+            <h3>{decision === 'admitted' ? t('admit') : (lang === 'pt' ? 'Rejeitar pedido' : 'Reject request')}</h3>
             <div className="field">
               <label>{lang === 'pt' ? 'Motivo' : 'Reason'}</label>
-              <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+              <textarea aria-label={lang === 'pt' ? 'Justificação' : 'Reason'} value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} />
             </div>
             <div className="row">
-              <button className="btn" type="button" onClick={() => setRejectOpen(false)}>
+              <button className="btn" type="button" onClick={() => setDecision(null)}>
                 {t('cancel')}
               </button>
               <button
-                className="btn btn-danger"
+                className={decision === 'admitted' ? 'btn btn-primary' : 'btn btn-danger'}
                 type="button"
-                onClick={() => {
-                  setRejectOpen(false);
-                  patch(
-                    { status: 'rejected', rejection_reason: rejectReason },
-                    lang === 'pt' ? 'Pedido rejeitado' : 'Request rejected',
+                onClick={async () => {
+                  if (!decisionReason.trim()) {
+                    toast.show(lang === 'pt' ? 'A justificação é obrigatória.' : 'A reason is required.');
+                    return;
+                  }
+                  const admitted = decision === 'admitted';
+                  const saved = await patch(
+                    { status: decision, rejection_reason: decisionReason },
+                    admitted
+                      ? (lang === 'pt' ? 'Pedido admitido' : 'Request admitted')
+                      : (lang === 'pt' ? 'Pedido rejeitado' : 'Request rejected'),
                   );
+                  if (saved) setDecision(null);
                 }}
               >
-                {t('reject')}
+                {decision === 'admitted' ? t('admit') : t('reject')}
               </button>
             </div>
           </div>
