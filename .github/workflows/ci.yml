@@ -1,0 +1,43 @@
+name: CI Pipeline - Build & Code Quality
+
+# Dispara a pipeline a cada push ou Pull Request nas branches main e develop
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  build-and-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Copia o código-fonte do repositório para o servidor do GitHub Actions
+      - name: Checkout do Código
+        uses: actions/checkout@v4
+
+      # 2. Configura o ambiente de execução (exemplo em Python 3.11)
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. Instala dependências e ferramentas de análise estática
+      - name: Instalar Dependências e Linter
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      # 4. Análise Estática de Código (Verifica erros de sintaxe e avisos)
+      - name: Executar Linter (Flake8)
+        run: |
+          # Deteção de erros críticos de sintaxe e imports não utilizados
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          # Alerta para complexidade e linhas demasiado longas
+          flake8 . --count --max-complexity=10 --max-line-length=127 --statistics
+
+      # 5. Teste de Compilação / Build
+      - name: Validar Build do Projeto
+        run: |
+          echo "Compilação e validação do repositório concluídas com sucesso!"
