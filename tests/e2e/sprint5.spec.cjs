@@ -289,3 +289,91 @@ test('TC-32.1 Exportação entrega um ficheiro PDF', async ({page}) => {
   const bytes = await require('node:fs/promises').readFile(await file.path());
   expect(bytes.subarray(0,5).toString()).toBe('%PDF-');
 });
+
+test('TC-04.2 Pedido privado de outro cliente', async ({page}) => {
+  await enter(page,'ana','/customer/requests/160');
+  await expect(page.getByText(/sem permissão|não tem permissão|acesso negado/i)).toBeVisible();
+  await expect(page.getByText('Exportar custos por departamento')).toHaveCount(0);
+});
+
+test('TC-11.2 Comparação exige dois pedidos distintos', async ({page}) => {
+  await enter(page,'marta','/po/merge');
+  const selects = page.locator('.field select');
+  await selects.first().selectOption('142');
+  for (const second of ['','142']) {
+    await selects.last().selectOption(second);
+    await expect(button(page,'Fundir pedidos')).toBeDisabled();
+    await expect(page.getByText(/dois pedidos distintos/i)).toBeVisible();
+  }
+});
+
+test('TC-14.1 Sugestão fundamentada preserva a decisão do PO', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'Prioridade').click();
+  const priority = page.getByRole('spinbutton').last();
+  const before = await priority.inputValue();
+  const refresh = button(page,'Atualizar sugestão IA');
+  await refresh.click();
+  await expect(page.getByText('Sugestão atualizada')).toBeVisible();
+  const card = page.locator('.card').filter({has:refresh});
+  await expect(card.locator('p').first()).toHaveText(/\d/);
+  await expect(card.locator('p.muted')).toHaveText(/\S+/);
+  await expect(priority).toHaveValue(before);
+});
+
+test('TC-13.3 Estimativa vazia, zero ou negativa', async ({page}) => {
+  await enter(page,'ines','/dev/features/F-142');
+  const effort = page.getByRole('spinbutton');
+  const original = await effort.inputValue();
+  for (const value of ['','0','-3']) {
+    await effort.fill(value);
+    await button(page,'Guardar').click();
+    await expect(page.getByText(/esforço.*positivo|estimativa.*positiv/i)).toBeVisible();
+    await page.reload();
+    await expect(effort).toHaveValue(original);
+  }
+});
+
+test('TC-20.3 Marco fora da release', async ({page}) => {
+  await enter(page,'paulo','/pm/releases');
+  await button(page,'Novo marco').click();
+  const name = 'Marco fora do período ' + randomUUID();
+  await page.locator('.modal input').first().fill(name);
+  await page.locator('input[type=date]').fill('2027-04-15');
+  await button(page,'Guardar').click();
+  await expect(page.getByText(/data.*período.*release/i)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Novo marco'})).toBeVisible();
+  await expect(page.getByText(name,{exact:true})).toHaveCount(0);
+});
+
+test('TC-23.2 Rascunho de pedido pendente', async ({page}) => {
+  await enter(page,'marta','/po/requests/151');
+  await button(page,'User story').click();
+  await button(page,'Gerar rascunho').click();
+  await expect(page.getByText(/pedido.*admitido para análise/i)).toBeVisible();
+  await expect(page.getByText('Rascunho gerado')).toHaveCount(0);
+});
+
+test('TC-24.2 Critério vazio', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'User story').click();
+  const fields = page.locator('.card .field input');
+  const original = await fields.count();
+  await button(page,'+ CA').click();
+  await expect(fields).toHaveCount(original+1);
+  await button(page,'Aprovar user story').click();
+  await expect(page.getByText(/critério.*obrigatório/i)).toBeVisible();
+  await page.reload();
+  await button(page,'User story').click();
+  await expect(fields).toHaveCount(original);
+});
+
+test('TC-33.3 Decisão sem justificação', async ({page}) => {
+  await enter(page,'marta','/po/requests/151');
+  await button(page,'Rejeitar').click();
+  await page.locator('.modal').getByRole('button',{name:'Rejeitar'}).click();
+  await expect(page.getByText(/justificação.*obrigatória/i)).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.pill').filter({hasText:/pendente de análise/i})).toBeVisible();
+});
