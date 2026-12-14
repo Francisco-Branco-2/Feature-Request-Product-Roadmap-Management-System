@@ -9,6 +9,9 @@ export default function MergeRequests() {
   const [rows, setRows] = useState([]);
   const [primary, setPrimary] = useState('');
   const [secondary, setSecondary] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const selectedPrimary = rows.find((row) => String(row.number) === String(primary));
+  const selectedSecondary = rows.find((row) => String(row.number) === String(secondary));
 
   useEffect(() => {
     api('/requests').then(setRows);
@@ -26,7 +29,7 @@ export default function MergeRequests() {
         <div className="card">
           <div className="field">
             <label>{lang === 'pt' ? 'Pedido principal' : 'Primary request'}</label>
-            <select value={primary} onChange={(e) => setPrimary(e.target.value)}>
+            <select value={primary} disabled={confirming} onChange={(e) => setPrimary(e.target.value)}>
               <option value="">—</option>
               {rows.map((r) => (
                 <option key={r.id} value={r.number}>
@@ -37,7 +40,7 @@ export default function MergeRequests() {
           </div>
           <div className="field">
             <label>{lang === 'pt' ? 'Pedido a fundir' : 'Request to merge'}</label>
-            <select value={secondary} onChange={(e) => setSecondary(e.target.value)}>
+            <select value={secondary} disabled={confirming} onChange={(e) => setSecondary(e.target.value)}>
               <option value="">—</option>
               {rows.map((r) => (
                 <option key={r.id} value={r.number}>
@@ -46,32 +49,62 @@ export default function MergeRequests() {
               ))}
             </select>
           </div>
-          <button
-            className="btn btn-primary"
-            type="button"
-            disabled={!primary || !secondary || primary === secondary}
-            onClick={async () => {
-              await api('/requests/merge', {
-                method: 'POST',
-                body: JSON.stringify({
-                  primary_number: Number(primary),
-                  secondary_number: Number(secondary),
-                }),
-              });
-              toast.show(lang === 'pt' ? 'Pedidos fundidos' : 'Requests merged');
-              const fresh = await api('/requests');
-              setRows(fresh);
-            }}
-          >
-            {t('merge')}
-          </button>
+          {!confirming ? (
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={!primary || !secondary || primary === secondary}
+              onClick={() => setConfirming(true)}
+            >
+              {t('merge')}
+            </button>
+          ) : (
+            <div className="stack" role="dialog" aria-label="Confirmar fusão de pedidos">
+              <p>
+                {lang === 'pt'
+                  ? `Confirma a fusão do pedido #${secondary} no pedido principal #${primary}?`
+                  : `Merge request #${secondary} into primary request #${primary}?`}
+              </p>
+              <div className="row">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await api('/requests/merge', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          primary_number: Number(primary),
+                          secondary_number: Number(secondary),
+                        }),
+                      });
+                      toast.show(lang === 'pt' ? 'Pedidos fundidos' : 'Requests merged');
+                      setConfirming(false);
+                      const fresh = await api('/requests');
+                      setRows(fresh);
+                    } catch (error) {
+                      toast.show(error.message || t('error'));
+                    }
+                  }}
+                >
+                  {lang === 'pt' ? 'Confirmar fusão' : 'Confirm merge'}
+                </button>
+                <button className="btn" type="button" onClick={() => setConfirming(false)}>
+                  {lang === 'pt' ? 'Cancelar' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          )}
+          {(!primary || !secondary || primary === secondary) ? (
+            <p className="muted">{lang === 'pt' ? 'Selecione dois pedidos distintos.' : 'Select two distinct requests.'}</p>
+          ) : null}
         </div>
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{lang === 'pt' ? 'Diferenças' : 'Differences'}</h3>
           {primary && secondary ? (
             (() => {
-              const a = rows.find((r) => String(r.number) === String(primary));
-              const b = rows.find((r) => String(r.number) === String(secondary));
+              const a = selectedPrimary;
+              const b = selectedSecondary;
               if (!a || !b) return null;
               return (
                 <div className="stack">

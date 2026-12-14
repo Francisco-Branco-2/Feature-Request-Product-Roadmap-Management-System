@@ -579,9 +579,9 @@ export async function seed({ reset = false } = {}) {
 
   const releaseId = (
     await execute(
-      `INSERT INTO releases (produto_id, nome, data_inicio, data_fim, criada_por)
-       VALUES (?, ?, ?, ?, ?)`,
-      [produto, 'Release 2027.1', '2027-01-01', '2027-03-31', users.paulo],
+      `INSERT INTO releases (produto_id, nome, data_inicio, data_fim, capacidade, criada_por)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [produto, 'Release 2027.1', '2027-01-01', '2027-03-31', 40, users.paulo],
     )
   ).insertId;
 

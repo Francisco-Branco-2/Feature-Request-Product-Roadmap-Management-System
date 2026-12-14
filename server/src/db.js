@@ -212,6 +212,75 @@ export async function migrate({ force = false } = {}) {
     // Schema + triggers need elevated privileges on MySQL 8
     runSqlFile(path.join(migrationsDir, '01_schema.sql'), { admin: true });
   }
+  const releaseCapacity = await queryOne(
+    `SELECT 1 AS present FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'releases' AND column_name = 'capacidade'`,
+  );
+  if (!releaseCapacity) {
+    await execute('ALTER TABLE releases ADD COLUMN capacidade DECIMAL(10,2) NULL');
+    await execute(
+      'ALTER TABLE releases ADD CONSTRAINT ck_release_capacidade CHECK (capacidade IS NULL OR capacidade >= 0)',
+    );
+  }
+  const tagNameConstraint = await queryOne(
+    `SELECT 1 AS present FROM information_schema.table_constraints
+     WHERE constraint_schema = DATABASE() AND table_name = 'etiquetas'
+       AND constraint_name = 'ck_etiqueta_nome'`,
+  );
+  const emptyTag = await queryOne(
+    `SELECT 1 AS present FROM etiquetas WHERE CHAR_LENGTH(TRIM(nome)) = 0 LIMIT 1`,
+  );
+  if (!tagNameConstraint && !emptyTag) {
+    await execute(
+      'ALTER TABLE etiquetas ADD CONSTRAINT ck_etiqueta_nome CHECK (CHAR_LENGTH(TRIM(nome)) > 0)',
+    );
+  }
+  const pullRequestFeature = await queryOne(
+    `SELECT 1 AS present FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'pull_requests'
+       AND column_name = 'funcionalidade_id'`,
+  );
+  if (!pullRequestFeature) {
+    await execute('ALTER TABLE pull_requests ADD COLUMN funcionalidade_id BIGINT UNSIGNED NULL AFTER user_story_id');
+  }
+  const pullRequestStory = await queryOne(
+    `SELECT is_nullable FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'pull_requests'
+       AND column_name = 'user_story_id'`,
+  );
+  if (pullRequestStory?.is_nullable === 'NO') {
+    await execute('ALTER TABLE pull_requests MODIFY user_story_id BIGINT UNSIGNED NULL');
+  }
+  const pullRequestFeatureKey = await queryOne(
+    `SELECT 1 AS present FROM information_schema.statistics
+     WHERE table_schema = DATABASE() AND table_name = 'pull_requests'
+       AND index_name = 'uq_pr_feature_identificador'`,
+  );
+  if (!pullRequestFeatureKey) {
+    await execute(
+      'ALTER TABLE pull_requests ADD UNIQUE KEY uq_pr_feature_identificador (funcionalidade_id, identificador)',
+    );
+  }
+  const pullRequestFeatureForeignKey = await queryOne(
+    `SELECT 1 AS present FROM information_schema.key_column_usage
+     WHERE constraint_schema = DATABASE() AND table_name = 'pull_requests'
+       AND column_name = 'funcionalidade_id' AND referenced_table_name = 'funcionalidades'`,
+  );
+  if (!pullRequestFeatureForeignKey) {
+    await execute(
+      'ALTER TABLE pull_requests ADD CONSTRAINT fk_pull_request_funcionalidade FOREIGN KEY (funcionalidade_id) REFERENCES funcionalidades(id)',
+    );
+  }
+  const pullRequestTargetCheck = await queryOne(
+    `SELECT 1 AS present FROM information_schema.table_constraints
+     WHERE constraint_schema = DATABASE() AND table_name = 'pull_requests'
+       AND constraint_name = 'ck_pull_request_target'`,
+  );
+  if (!pullRequestTargetCheck) {
+    await execute(
+      'ALTER TABLE pull_requests ADD CONSTRAINT ck_pull_request_target CHECK (user_story_id IS NOT NULL OR funcionalidade_id IS NOT NULL)',
+    );
+  }
   runSqlFile(path.join(migrationsDir, '02_credenciais_locais.sql'), { admin: true });
 }
 

@@ -72,6 +72,7 @@ export default function App() {
         <Route path="requests" element={<PoRequests />} />
         <Route path="requests/:number" element={<PoRequestDetail />} />
         <Route path="backlog" element={<Backlog />} />
+        <Route path="features/:code" element={<FeatureDetail />} />
         <Route path="roadmap" element={<Roadmap />} />
         <Route path="metrics" element={<Metrics />} />
         <Route path="merge" element={<MergeRequests />} />
@@ -102,6 +103,8 @@ export default function App() {
         }
       >
         <Route path="releases" element={<Releases />} />
+        <Route path="backlog" element={<Backlog />} />
+        <Route path="features/:code" element={<FeatureDetail />} />
         <Route path="roadmap" element={<Roadmap />} />
         <Route path="metrics" element={<Metrics />} />
         <Route path="workspace" element={<TeamWorkspace />} />

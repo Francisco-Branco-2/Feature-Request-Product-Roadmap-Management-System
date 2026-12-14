@@ -16,3 +16,7 @@ coverage/
 demo-video/
 *.mp4
 
+
+playwright-report/
+test-results/
+__pycache__/

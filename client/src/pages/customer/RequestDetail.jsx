@@ -13,6 +13,8 @@ export default function RequestDetail() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [reply, setReply] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [description, setDescription] = useState({ need: '', benefit: '' });
 
   const load = () => api(`/requests/${number}`).then(setData);
   useEffect(() => {
@@ -21,7 +23,7 @@ export default function RequestDetail() {
 
   if (!data) return <p>{t('loading')}</p>;
 
-  const isOwner = data.submitter_id === user.id;
+  const isOwner = data.submitter_id === user?.id;
   const canVote = user.role === 'customer' && data.visibility === 'public' && !data.voted;
 
   const vote = async () => {
@@ -65,10 +67,86 @@ export default function RequestDetail() {
       <div className="grid-2">
         <div className="stack">
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>{lang === 'pt' ? 'Necessidade' : 'Need'}</h3>
-            <p>{data.need}</p>
-            <h3>{lang === 'pt' ? 'Benefício' : 'Benefit'}</h3>
-            <p>{data.benefit}</p>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <h3 style={{ marginTop: 0 }}>{lang === 'pt' ? 'Descrição' : 'Description'}</h3>
+              {isOwner && data.status === 'pending_analysis' && !editing ? (
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => {
+                    setDescription({ need: data.need, benefit: data.benefit });
+                    setEditing(true);
+                  }}
+                >
+                  {lang === 'pt' ? 'Editar' : 'Edit'}
+                </button>
+              ) : null}
+            </div>
+            {editing ? (
+              <>
+                <div className="field">
+                  <label>{lang === 'pt' ? 'Necessidade' : 'Need'}</label>
+                  <textarea
+                    required
+                    maxLength={2000}
+                    value={description.need}
+                    onChange={(event) => setDescription({ ...description, need: event.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label>{lang === 'pt' ? 'Benefício' : 'Benefit'}</label>
+                  <textarea
+                    required
+                    maxLength={2000}
+                    value={description.benefit}
+                    onChange={(event) => setDescription({ ...description, benefit: event.target.value })}
+                  />
+                </div>
+                <div className="row">
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => {
+                      setEditing(false);
+                      setDescription({ need: data.need, benefit: data.benefit });
+                    }}
+                  >
+                    {t('cancel')}
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const updated = await api(`/requests/${number}/description`, {
+                          method: 'PATCH',
+                          body: JSON.stringify(description),
+                        });
+                        setData({ ...data, ...updated });
+                        setEditing(false);
+                        toast.show(lang === 'pt' ? 'Descrição atualizada' : 'Description updated');
+                      } catch (error) {
+                        toast.show(error.message || t('error'));
+                      }
+                    }}
+                  >
+                    {t('save')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h4>{lang === 'pt' ? 'Necessidade' : 'Need'}</h4>
+                <p>{data.need}</p>
+                <h4>{lang === 'pt' ? 'Benefício' : 'Benefit'}</h4>
+                <p>{data.benefit}</p>
+              </>
+            )}
+            {data.tags?.length ? (
+              <div className="row" style={{ marginTop: 10 }}>
+                {data.tags.map((tag) => <span className="pill" key={tag.id}>{tag.name}</span>)}
+              </div>
+            ) : null}
             {data.rejection_reason ? (
               <p className="pill pill-red" style={{ height: 'auto', padding: '8px 12px' }}>
                 {data.rejection_reason}
@@ -134,6 +212,22 @@ export default function RequestDetail() {
               {data.updated_relative}
             </p>
           </div>
+          {data.history?.length ? (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>{t('history')}</h3>
+              {data.history.map((entry) => (
+                <div key={entry.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--borda-padrao)' }}>
+                  <strong>{entry.actor_name || '—'}</strong> · {entry.action}
+                  <div className="muted">
+                    {entry.created_at
+                      ? new Date(`${String(entry.created_at).slice(0, 19).replace(' ', 'T')}Z`).toLocaleString(lang === 'pt' ? 'pt-PT' : 'en-US')
+                      : '—'}
+                  </div>
+                  <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>{entry.detail}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {data.user_story ? (
             <div className="card">
               <h3 style={{ marginTop: 0 }}>{t('userStory')}</h3>

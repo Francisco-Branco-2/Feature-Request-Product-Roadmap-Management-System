@@ -1,0 +1,866 @@
+[
+  {
+    "id": "TC-01.1",
+    "story": "Submissão de um pedido de funcionalidade",
+    "criterion": "Submissão completa",
+    "given": "O cliente está autenticado e encontra-se no ecrã \"Novo pedido\".",
+    "when": "Abrir o ecrã \"Novo pedido\". Preencher Título, Necessidade e Benefício esperado. Clicar em \"Submeter pedido\". Abrir \"Os meus pedidos\".",
+    "then": "O pedido é criado no estado \"Pendente de Análise\", com visibilidade pública, e fica associado à conta do cliente. É apresentada a mensagem \"Pedido submetido\" e o pedido surge em \"Os meus pedidos\".",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-01.2",
+    "story": "Submissão de um pedido de funcionalidade",
+    "criterion": "Campos obrigatórios por preencher",
+    "given": "O cliente está autenticado e encontra-se no ecrã \"Novo pedido\".",
+    "when": "Abrir o ecrã \"Novo pedido\". Deixar Título, Necessidade e Benefício esperado vazios (ou só com espaços). Clicar em \"Submeter pedido\". Repetir deixando apenas um dos campos vazio.",
+    "then": "O pedido não é criado. É apresentada uma mensagem de erro em cada campo em falta.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-01.3",
+    "story": "Submissão de um pedido de funcionalidade",
+    "criterion": "Texto acima do limite",
+    "given": "O cliente está autenticado e encontra-se no ecrã \"Novo pedido\".",
+    "when": "Abrir o ecrã \"Novo pedido\". Escrever 101 caracteres no Título. Escrever 2001 caracteres na Necessidade e no Benefício esperado. Clicar em \"Submeter pedido\".",
+    "then": "O campo não aceita o texto acima do limite e o pedido não é criado com mais caracteres do que o permitido.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-01.4",
+    "story": "Submissão de um pedido de funcionalidade",
+    "criterion": "Pedido duplicado",
+    "given": "O cliente está autenticado. Já existe um pedido público com o mesmo título e a mesma necessidade.",
+    "when": "Abrir o ecrã \"Novo pedido\". Confirmar em \"Pesquisar pedidos públicos\" que existe o pedido de referência. Abrir \"Novo pedido\" e preencher o mesmo Título e Necessidade. Clicar em \"Submeter pedido\". Abrir \"Os meus pedidos\".",
+    "then": "O pedido é criado no estado \"Pendente de Análise\" como um pedido distinto. A duplicação é tratada pelo Product Owner na triagem (US11 e US30).",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-01.5",
+    "story": "Submissão de um pedido de funcionalidade",
+    "criterion": "Acesso sem sessão iniciada",
+    "given": "O utilizador não está autenticado.",
+    "when": "Sem iniciar sessão, abrir diretamente o endereço do ecrã \"Novo pedido\".",
+    "then": "É encaminhado para o ecrã \"Entrar\" e não consegue submeter pedidos.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-02.1",
+    "story": "Pesquisa de pedidos públicos",
+    "criterion": "Pesquisa com resultados",
+    "given": "O cliente está autenticado.",
+    "when": "Abrir o ecrã \"Pesquisar pedidos públicos\". Escrever no campo de pesquisa uma palavra do título de um pedido público. Executar a pesquisa. Verificar os resultados.",
+    "then": "Esse pedido é apresentado nos resultados. Os resultados não mostram a identidade nem a empresa do autor.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-02.2",
+    "story": "Pesquisa de pedidos públicos",
+    "criterion": "Pesquisa sem resultados",
+    "given": "O cliente está autenticado.",
+    "when": "Abrir o ecrã \"Pesquisar pedidos públicos\". Escrever um termo que não existe em nenhum pedido. Executar a pesquisa.",
+    "then": "Não são apresentados pedidos. É apresentada uma mensagem a indicar que não foram encontrados resultados.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-02.3",
+    "story": "Pesquisa de pedidos públicos",
+    "criterion": "Pedidos privados de outros clientes",
+    "given": "O cliente está autenticado. Existe um pedido privado de outro cliente.",
+    "when": "Abrir o ecrã \"Pesquisar pedidos públicos\". Pesquisar pelo título exato de um pedido privado de outro cliente.",
+    "then": "O pedido privado não é apresentado nos resultados.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-03.1",
+    "story": "Votação num pedido",
+    "criterion": "Registo de voto",
+    "given": "O cliente está autenticado. Visualiza um pedido público em que ainda não votou.",
+    "when": "Abrir o ecrã \"Pedido público - votar\". Abrir um pedido público em que ainda não votou. Anotar o número de votos. Clicar em \"Votar\".",
+    "then": "A contagem de votos do pedido aumenta em 1. A identidade do cliente e da sua empresa não é apresentada aos restantes clientes.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-03.2",
+    "story": "Votação num pedido",
+    "criterion": "Voto duplicado",
+    "given": "O cliente está autenticado. Já votou num pedido público.",
+    "when": "Abrir o ecrã \"Pedido público - votar\". Abrir um pedido público em que já votou. Anotar o número de votos. Clicar novamente em \"Votar\".",
+    "then": "A contagem de votos não se altera. É apresentada uma mensagem a indicar que o voto já foi registado.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-04.1",
+    "story": "Consulta do estado de um pedido",
+    "criterion": "Consulta do estado de um pedido próprio",
+    "given": "O cliente está autenticado e submeteu pedidos.",
+    "when": "Abrir o ecrã \"Os meus pedidos\". Abrir \"Os meus pedidos\". Selecionar um pedido submetido pelo cliente.",
+    "then": "São apresentados o estado atual do pedido e a informação de acompanhamento disponibilizada ao cliente.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-04.2",
+    "story": "Consulta do estado de um pedido",
+    "criterion": "Pedido privado de outro cliente",
+    "given": "O cliente está autenticado.",
+    "when": "Abrir o ecrã \"Os meus pedidos\". Abrir diretamente o endereço do detalhe de um pedido privado de outro cliente.",
+    "then": "O detalhe não é apresentado. É apresentada uma mensagem a indicar que não tem permissão para aceder ao pedido.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-04.3",
+    "story": "Consulta do estado de um pedido",
+    "criterion": "Cliente sem pedidos",
+    "given": "O cliente está autenticado e não submeteu nenhum pedido.",
+    "when": "Abrir o ecrã \"Os meus pedidos\". Abrir \"Os meus pedidos\".",
+    "then": "A lista aparece vazia com uma mensagem a indicar que ainda não existem pedidos.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-05.1",
+    "story": "Esclarecimento de um pedido",
+    "criterion": "Resposta a um pedido de esclarecimento",
+    "given": "O cliente está autenticado e é autor de um pedido com uma pergunta de esclarecimento.",
+    "when": "Abrir o ecrã \"O meu pedido - estado e esclarecimento\". Abrir o pedido com a pergunta de esclarecimento. Escrever a resposta no campo de comentário. Clicar em \"Responder\".",
+    "then": "O comentário é publicado na discussão do pedido, de acordo com as permissões de acesso.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-05.2",
+    "story": "Esclarecimento de um pedido",
+    "criterion": "Comentário vazio",
+    "given": "O cliente está autenticado e é autor do pedido.",
+    "when": "Abrir o ecrã \"O meu pedido - estado e esclarecimento\". Abrir o pedido com a pergunta de esclarecimento. Deixar o comentário vazio (ou só com espaços). Clicar em \"Responder\".",
+    "then": "O comentário não é publicado. É apresentada uma mensagem a indicar que o comentário é obrigatório.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-05.3",
+    "story": "Esclarecimento de um pedido",
+    "criterion": "Pedido de outro cliente",
+    "given": "O cliente está autenticado. Visualiza um pedido público de outro cliente.",
+    "when": "Abrir o ecrã \"O meu pedido - estado e esclarecimento\". Abrir o detalhe de um pedido público de outro cliente.",
+    "then": "A opção de responder a perguntas de esclarecimento não é apresentada.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-06.1",
+    "story": "Consulta de uma atualização por notificação",
+    "criterion": "Envio da notificação",
+    "given": "O cliente é autor de um pedido.",
+    "when": "Como Product Owner, alterar o estado de um pedido de Rui Antunes. Verificar a caixa de email de Rui Antunes.",
+    "then": "O cliente recebe um email com a alteração e uma ligação para o pedido.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-06.2",
+    "story": "Consulta de uma atualização por notificação",
+    "criterion": "Acesso pela ligação do email",
+    "given": "O cliente recebeu o email de notificação e tem sessão iniciada.",
+    "when": "Abrir o ecrã \"Email de notificação\". Com sessão iniciada, abrir o email de notificação. Clicar na ligação para o pedido.",
+    "then": "O detalhe do pedido é aberto com a alteração assinalada.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-06.3",
+    "story": "Consulta de uma atualização por notificação",
+    "criterion": "Ligação aberta sem sessão iniciada",
+    "given": "O cliente recebeu o email de notificação e não tem sessão iniciada.",
+    "when": "Sem sessão iniciada, clicar na ligação do email. Entrar com as credenciais do cliente.",
+    "then": "É encaminhado para o ecrã \"Entrar\". Depois de se autenticar é aberto o detalhe do pedido.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-06.4",
+    "story": "Consulta de uma atualização por notificação",
+    "criterion": "Ligação aberta por outro utilizador",
+    "given": "Um cliente que não é o autor de um pedido privado tem a ligação do email.",
+    "when": "Abrir a ligação do email de um pedido privado de Rui Antunes.",
+    "then": "O detalhe do pedido não é apresentado. É apresentada uma mensagem a indicar que não tem permissão para aceder ao pedido.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-07.1",
+    "story": "Categorização de um pedido",
+    "criterion": "Atribuição de categoria",
+    "given": "O Product Owner está autenticado. Visualiza um pedido sem categoria.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido sem categoria. Selecionar a categoria. Guardar.",
+    "then": "A categoria fica registada e visível na informação do pedido.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-07.2",
+    "story": "Categorização de um pedido",
+    "criterion": "Guardar sem categoria",
+    "given": "O Product Owner está autenticado e visualiza um pedido sem categoria.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido sem categoria. Guardar sem escolher categoria.",
+    "then": "A alteração não é guardada. É apresentada uma mensagem a indicar que a categoria é obrigatória.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-07.3",
+    "story": "Categorização de um pedido",
+    "criterion": "Utilizador sem permissão",
+    "given": "Um cliente está autenticado e visualiza um pedido.",
+    "when": "Procurar a opção de categoria.",
+    "then": "A opção de atribuir categoria não é apresentada.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-08.1",
+    "story": "Atribuição de etiquetas",
+    "criterion": "Associação de etiquetas",
+    "given": "O Product Owner está autenticado e visualiza um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido. Associar as etiquetas e guardar. Na listagem de pedidos, filtrar por uma das etiquetas.",
+    "then": "As etiquetas ficam visíveis no pedido. O pedido passa a ser encontrado ao filtrar por essas etiquetas.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-08.2",
+    "story": "Atribuição de etiquetas",
+    "criterion": "Etiqueta repetida",
+    "given": "O pedido já tem uma determinada etiqueta.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido que já tem a etiqueta \"exportação\". Associar novamente \"exportação\" e guardar.",
+    "then": "A etiqueta não fica duplicada no pedido.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-08.3",
+    "story": "Atribuição de etiquetas",
+    "criterion": "Etiqueta vazia",
+    "given": "O Product Owner está a associar etiquetas a um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido. Tentar guardar uma etiqueta sem texto.",
+    "then": "A etiqueta não é criada. É apresentada uma mensagem a indicar que o nome da etiqueta é obrigatório.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-09.1",
+    "story": "Revisão da descrição de um pedido",
+    "criterion": "Revisão com histórico",
+    "given": "O Product Owner está autenticado e visualiza um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido. Alterar a descrição e guardar. Abrir o histórico do pedido.",
+    "then": "A nova descrição fica visível no pedido. A versão anterior fica registada no histórico de alterações.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-09.2",
+    "story": "Revisão da descrição de um pedido",
+    "criterion": "Descrição vazia",
+    "given": "O Product Owner está a editar a descrição de um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido e editar a descrição. Apagar todo o texto e guardar.",
+    "then": "A alteração não é guardada. É apresentada uma mensagem a indicar que a descrição é obrigatória.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-09.3",
+    "story": "Revisão da descrição de um pedido",
+    "criterion": "Edição cancelada",
+    "given": "O Product Owner está a editar a descrição de um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido e editar a descrição. Alterar o texto e clicar em \"Cancelar\". Abrir o histórico do pedido.",
+    "then": "A descrição mantém-se inalterada e não é registada nenhuma versão nova no histórico.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-10.1",
+    "story": "Filtragem de pedidos",
+    "criterion": "Filtro por um critério",
+    "given": "O Product Owner está autenticado e encontra-se na listagem de pedidos.",
+    "when": "Abrir o ecrã \"Pedidos (Product Owner)\". Aplicar o filtro de estado. Repetir com um filtro de categoria e com um de etiqueta.",
+    "then": "São apresentados apenas os pedidos que correspondem ao filtro.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-10.2",
+    "story": "Filtragem de pedidos",
+    "criterion": "Filtros combinados",
+    "given": "O Product Owner está na listagem de pedidos.",
+    "when": "Abrir o ecrã \"Pedidos (Product Owner)\". Aplicar ao mesmo tempo filtros de estado, categoria e etiqueta.",
+    "then": "São apresentados apenas os pedidos que cumprem todos os filtros.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-10.3",
+    "story": "Filtragem de pedidos",
+    "criterion": "Filtro sem resultados",
+    "given": "O Product Owner está na listagem de pedidos.",
+    "when": "Abrir o ecrã \"Pedidos (Product Owner)\". Aplicar uma combinação de filtros sem pedidos correspondentes.",
+    "then": "A lista aparece vazia com uma mensagem a indicar que não existem pedidos para os filtros escolhidos.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-10.4",
+    "story": "Filtragem de pedidos",
+    "criterion": "Limpar filtros",
+    "given": "O Product Owner tem filtros aplicados.",
+    "when": "Abrir o ecrã \"Pedidos (Product Owner)\". Com filtros aplicados, clicar em \"Limpar filtros\".",
+    "then": "Volta a ser apresentada a lista completa de pedidos.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-11.1",
+    "story": "Comparação de pedidos semelhantes",
+    "criterion": "Comparação de dois pedidos",
+    "given": "O Product Owner está autenticado.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Selecionar dois pedidos semelhantes. Clicar em \"Comparar\".",
+    "then": "As descrições, os problemas e os benefícios dos dois pedidos são apresentados lado a lado.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-11.2",
+    "story": "Comparação de pedidos semelhantes",
+    "criterion": "Seleção inválida",
+    "given": "O Product Owner está a preparar uma comparação.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Selecionar apenas um pedido e clicar em \"Comparar\". Selecionar o mesmo pedido duas vezes e clicar em \"Comparar\".",
+    "then": "A comparação não é iniciada. É apresentada uma mensagem a indicar que tem de selecionar dois pedidos distintos.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-11.3",
+    "story": "Comparação de pedidos semelhantes",
+    "criterion": "Pedidos distintos",
+    "given": "O Product Owner comparou dois pedidos.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Comparar dois pedidos distintos. Fechar a comparação sem fundir. Abrir os dois pedidos.",
+    "then": "Os dois pedidos mantêm-se inalterados.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-12.1",
+    "story": "Avaliação do impacto de um pedido",
+    "criterion": "Registo da avaliação",
+    "given": "O Product Owner está autenticado e visualiza um pedido.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Abrir um pedido. Indicar o interesse dos clientes e o valor para o negócio. Guardar a avaliação.",
+    "then": "A avaliação fica associada ao pedido e o valor escolhido é apresentado no seu detalhe.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-12.2",
+    "story": "Avaliação do impacto de um pedido",
+    "criterion": "Avaliação sem valor para o negócio",
+    "given": "O Product Owner está a registar a avaliação de impacto de um pedido.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Abrir um pedido. Guardar a avaliação sem escolher o valor para o negócio.",
+    "then": "A avaliação não é guardada. É apresentada uma mensagem a indicar que o valor para o negócio é obrigatório.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-13.1",
+    "story": "Estimativa do esforço de implementação",
+    "criterion": "Registo da estimativa",
+    "given": "A programadora está autenticada. Existe uma funcionalidade no estado \"Admitido para Análise\".",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir uma funcionalidade \"Admitido para Análise\". Indicar o esforço estimado e guardar.",
+    "then": "A estimativa fica associada à funcionalidade e visível na sua ficha.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-13.2",
+    "story": "Estimativa do esforço de implementação",
+    "criterion": "Funcionalidade não admitida",
+    "given": "A programadora está autenticada. Existe um pedido no estado \"Pendente de Análise\".",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir um pedido \"Pendente de Análise\". Tentar registar o esforço estimado.",
+    "then": "A estimativa não é registada. É apresentada uma mensagem a indicar que o pedido tem de estar admitido para análise.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-13.3",
+    "story": "Estimativa do esforço de implementação",
+    "criterion": "Valor inválido",
+    "given": "A programadora está a registar a estimativa de uma funcionalidade admitida.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir uma funcionalidade admitida. Tentar guardar o esforço vazio, com 0 e com -3.",
+    "then": "A estimativa não é registada. É apresentada uma mensagem a indicar que o esforço tem de ser um valor positivo.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-14.1",
+    "story": "Consulta de sugestões de prioridade por IA",
+    "criterion": "Consulta da sugestão",
+    "given": "O Product Owner está autenticado. Existe um pedido com a avaliação de impacto preenchida.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Abrir um pedido com avaliação de impacto. Clicar em \"Sugestão de prioridade (IA)\". Verificar a prioridade do pedido.",
+    "then": "São apresentadas a prioridade sugerida e a respetiva fundamentação. A prioridade do pedido não é alterada automaticamente.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-14.2",
+    "story": "Consulta de sugestões de prioridade por IA",
+    "criterion": "Decisão final do Product Owner",
+    "given": "O Product Owner visualiza a sugestão de prioridade de um pedido.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Com a sugestão apresentada, escolher outra prioridade. Guardar.",
+    "then": "A prioridade definida pelo Product Owner passa a ser a prioridade do pedido.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-14.3",
+    "story": "Consulta de sugestões de prioridade por IA",
+    "criterion": "Dados insuficientes",
+    "given": "O Product Owner está autenticado. Existe um pedido sem avaliação de impacto preenchida.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Abrir um pedido sem avaliação de impacto. Clicar em \"Sugestão de prioridade (IA)\".",
+    "then": "A sugestão não é gerada. É apresentada uma mensagem a indicar que os dados são insuficientes para a análise.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-14.4",
+    "story": "Consulta de sugestões de prioridade por IA",
+    "criterion": "Serviço de IA indisponível",
+    "given": "O serviço de IA não está disponível.",
+    "when": "Abrir o ecrã \"Pedido - avaliação e prioridade\". Com o serviço de IA indisponível, pedir a sugestão de prioridade.",
+    "then": "É apresentada uma mensagem a indicar que a sugestão não está disponível de momento. A prioridade do pedido mantém-se inalterada.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-15.1",
+    "story": "Ordenação do product backlog",
+    "criterion": "Alteração da ordem",
+    "given": "O Product Owner está autenticado e visualiza o product backlog.",
+    "when": "Abrir o ecrã \"Product backlog e sprint\". Arrastar uma funcionalidade para outra posição. Guardar.",
+    "then": "O product backlog passa a apresentar a nova ordem a todos os intervenientes.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-15.2",
+    "story": "Ordenação do product backlog",
+    "criterion": "Utilizador sem permissão",
+    "given": "Uma programadora está autenticada e visualiza o product backlog.",
+    "when": "Tentar mudar a ordem.",
+    "then": "A opção de alterar a ordem não está disponível.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-16.1",
+    "story": "Definição do sprint backlog",
+    "criterion": "Inclusão no sprint",
+    "given": "O Product Owner está autenticado. A soma do esforço das funcionalidades do sprint não excede a capacidade acordada.",
+    "when": "Abrir o ecrã \"Product backlog e sprint\". Selecionar uma funcionalidade estimada. Adicioná-la ao sprint.",
+    "then": "A funcionalidade passa a integrar o sprint backlog e fica planeada.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-16.2",
+    "story": "Definição do sprint backlog",
+    "criterion": "Funcionalidade sem estimativa",
+    "given": "O Product Owner está a definir o sprint backlog.",
+    "when": "Abrir o ecrã \"Product backlog e sprint\". Tentar adicionar ao sprint uma funcionalidade sem estimativa.",
+    "then": "A funcionalidade não é adicionada. É apresentada uma mensagem a indicar que a estimativa de esforço é obrigatória.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-16.3",
+    "story": "Definição do sprint backlog",
+    "criterion": "Capacidade excedida",
+    "given": "A inclusão de uma funcionalidade faria exceder a capacidade acordada para o sprint.",
+    "when": "Abrir o ecrã \"Product backlog e sprint\". Tentar adicionar ao sprint uma funcionalidade que excede a capacidade.",
+    "then": "A funcionalidade não é adicionada. É apresentada uma mensagem a indicar que a capacidade do sprint seria excedida.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-17.1",
+    "story": "Atualização do estado de uma funcionalidade",
+    "criterion": "Atualização do estado",
+    "given": "A programadora está autenticada. Tem uma funcionalidade atribuída no sprint atual.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir uma funcionalidade atribuída a si no sprint atual. Alterar o estado para \"Em desenvolvimento\" e guardar.",
+    "then": "O novo estado fica visível para os restantes intervenientes.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-17.2",
+    "story": "Atualização do estado de uma funcionalidade",
+    "criterion": "Funcionalidade não atribuída",
+    "given": "A programadora está autenticada.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir uma funcionalidade atribuída a outra pessoa. Procurar a opção de alterar o estado.",
+    "then": "A opção de alterar o estado não está disponível.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-18.1",
+    "story": "Atribuição de uma funcionalidade a uma equipa",
+    "criterion": "Atribuição com sucesso",
+    "given": "O gestor de projeto está autenticado. A equipa tem capacidade disponível para o esforço estimado da funcionalidade.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Abrir uma funcionalidade estimada. Atribuí-la a uma equipa com capacidade disponível.",
+    "then": "A equipa passa a figurar como responsável pela funcionalidade.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-18.2",
+    "story": "Atribuição de uma funcionalidade a uma equipa",
+    "criterion": "Capacidade insuficiente",
+    "given": "A equipa não tem capacidade disponível suficiente para o esforço estimado.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Tentar atribuir a funcionalidade a uma equipa sem capacidade suficiente.",
+    "then": "A atribuição não é realizada. É apresentada uma mensagem a indicar que a capacidade disponível da equipa é insuficiente.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-18.3",
+    "story": "Atribuição de uma funcionalidade a uma equipa",
+    "criterion": "Funcionalidade sem estimativa",
+    "given": "A funcionalidade não tem estimativa de esforço registada.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Tentar atribuir a uma equipa uma funcionalidade sem estimativa.",
+    "then": "A atribuição não é realizada. É apresentada uma mensagem a indicar que a funcionalidade precisa de estimativa de esforço.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-19.1",
+    "story": "Planeamento do conteúdo de uma release",
+    "criterion": "Inclusão de funcionalidade",
+    "given": "O gestor de projeto está autenticado e visualiza uma release planeada. A funcionalidade tem estimativa de esforço e cabe na capacidade disponível da release.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Abrir uma release planeada. Associar uma funcionalidade estimada.",
+    "then": "A funcionalidade passa a integrar o conteúdo da release e fica planeada.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-19.2",
+    "story": "Planeamento do conteúdo de uma release",
+    "criterion": "Funcionalidade sem estimativa",
+    "given": "O gestor de projeto está a planear uma release.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Tentar associar à release uma funcionalidade sem estimativa.",
+    "then": "A funcionalidade não é associada. É apresentada uma mensagem a indicar que a estimativa de esforço é obrigatória.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-19.3",
+    "story": "Planeamento do conteúdo de uma release",
+    "criterion": "Capacidade excedida",
+    "given": "A inclusão de uma funcionalidade faria exceder a capacidade disponível da release.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Tentar associar uma funcionalidade que excede a capacidade da release.",
+    "then": "A funcionalidade não é associada. É apresentada uma mensagem a indicar que a capacidade da release seria excedida.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-20.1",
+    "story": "Definição de um marco de uma release",
+    "criterion": "Registo de marco",
+    "given": "O gestor de projeto está autenticado e visualiza uma release planeada.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Abrir uma release planeada. Registar um marco com descrição e data dentro do período. Guardar.",
+    "then": "O marco fica associado à release e aparece no seu planeamento.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-20.2",
+    "story": "Definição de um marco de uma release",
+    "criterion": "Campos obrigatórios por preencher",
+    "given": "O gestor de projeto está a registar um marco.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Tentar guardar um marco sem descrição. Tentar guardar um marco sem data. Tentar guardar sem nenhum dos dois.",
+    "then": "O marco não é criado. É apresentada uma mensagem de erro em cada campo em falta.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-20.3",
+    "story": "Definição de um marco de uma release",
+    "criterion": "Data fora do período da release",
+    "given": "A release tem datas de início e de fim definidas.",
+    "when": "Abrir o ecrã \"Release - conteúdo, equipas e marcos\". Registar um marco com data posterior ao fim da release. Guardar.",
+    "then": "O marco não é criado. É apresentada uma mensagem a indicar que a data tem de estar dentro do período da release.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-21.1",
+    "story": "Consulta do roadmap",
+    "criterion": "Consulta da linha temporal",
+    "given": "O gestor de projeto está autenticado.",
+    "when": "Abrir o ecrã \"Roadmap e exportação PDF\". Abrir o roadmap.",
+    "then": "As funcionalidades, as releases e os marcos são apresentados numa linha temporal. Cada release mostra a percentagem de conclusão e o estado dos seus marcos.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-21.2",
+    "story": "Consulta do roadmap",
+    "criterion": "Período sem planeamento",
+    "given": "O gestor de projeto está a consultar o roadmap.",
+    "when": "Abrir o ecrã \"Roadmap e exportação PDF\". Selecionar um período sem releases nem marcos.",
+    "then": "É apresentada uma mensagem a indicar que não existe planeamento para esse período.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-22.1",
+    "story": "Registo de dependências entre funcionalidades",
+    "criterion": "Registo de dependência",
+    "given": "A programadora está autenticada. Existem duas funcionalidades distintas, A e B.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir a funcionalidade A. Registar que depende da funcionalidade B.",
+    "then": "A dependência fica registada em A e visível no planeamento.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-22.2",
+    "story": "Registo de dependências entre funcionalidades",
+    "criterion": "Dependência circular",
+    "given": "A funcionalidade A já depende da funcionalidade B.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir a funcionalidade B (A já depende de B). Tentar registar que B depende de A.",
+    "then": "A dependência não é registada. É apresentada uma mensagem a indicar que não são permitidas dependências circulares.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-22.3",
+    "story": "Registo de dependências entre funcionalidades",
+    "criterion": "Dependência da própria funcionalidade",
+    "given": "A programadora está a registar uma dependência na funcionalidade A.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir a funcionalidade A. Tentar registar A como dependência de si própria.",
+    "then": "A dependência não é registada. É apresentada uma mensagem a indicar que uma funcionalidade não pode depender de si própria.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-23.1",
+    "story": "Geração de um rascunho de user story",
+    "criterion": "Geração do rascunho",
+    "given": "O Product Owner está autenticado. Visualiza um pedido admitido para análise.",
+    "when": "Abrir o ecrã \"User story do pedido\". Abrir um pedido \"Admitido para Análise\". Clicar em \"Gerar user story\".",
+    "then": "É apresentado um rascunho de user story baseado na necessidade do pedido, associado ao pedido e pendente de revisão.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-23.2",
+    "story": "Geração de um rascunho de user story",
+    "criterion": "Pedido não admitido",
+    "given": "O Product Owner visualiza um pedido no estado \"Pendente de Análise\".",
+    "when": "Abrir o ecrã \"User story do pedido\". Abrir um pedido \"Pendente de Análise\". Clicar em \"Gerar user story\".",
+    "then": "O rascunho não é gerado. É apresentada uma mensagem a indicar que o pedido tem de estar admitido para análise.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-23.3",
+    "story": "Geração de um rascunho de user story",
+    "criterion": "Serviço de IA indisponível",
+    "given": "O serviço de IA não está disponível.",
+    "when": "Abrir o ecrã \"User story do pedido\". Com o serviço de IA indisponível, pedir a geração da user story.",
+    "then": "É apresentada uma mensagem a indicar que a geração não está disponível de momento.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-24.1",
+    "story": "Definição de critérios de aceitação no produto",
+    "criterion": "Registo de critério",
+    "given": "O Product Owner está autenticado e visualiza uma user story.",
+    "when": "Abrir o ecrã \"User story do pedido\". Abrir uma user story. Adicionar um critério de aceitação e guardar.",
+    "then": "O critério fica associado à user story e visível para a equipa de desenvolvimento.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-24.2",
+    "story": "Definição de critérios de aceitação no produto",
+    "criterion": "Critério vazio",
+    "given": "O Product Owner está a adicionar um critério de aceitação.",
+    "when": "Abrir o ecrã \"User story do pedido\". Abrir uma user story. Tentar guardar um critério sem texto.",
+    "then": "O critério não é guardado. É apresentada uma mensagem a indicar que o critério é obrigatório.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-25.1",
+    "story": "Associação de uma user story à implementação",
+    "criterion": "Associação de pull request",
+    "given": "A programadora está autenticada e visualiza uma user story.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir a user story da funcionalidade. Indicar a referência do pull request e guardar.",
+    "then": "A ligação ao pull request fica visível na user story.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-25.2",
+    "story": "Associação de uma user story à implementação",
+    "criterion": "Referência inválida ou vazia",
+    "given": "A programadora está a associar um pull request a uma user story.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Tentar guardar sem referência. Tentar guardar com uma referência que não existe.",
+    "then": "A associação não é guardada. É apresentada uma mensagem a indicar que a referência é inválida.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-25.3",
+    "story": "Associação de uma user story à implementação",
+    "criterion": "Pull request já associado",
+    "given": "O pull request já está associado à user story.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Tentar associar de novo o pull request já associado.",
+    "then": "A associação não fica duplicada. É apresentada uma mensagem a indicar que o pull request já está associado.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-26.1",
+    "story": "Consulta do histórico de alterações",
+    "criterion": "Consulta do histórico",
+    "given": "A programadora está autenticada. Visualiza um pedido com alterações registadas.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir um pedido com alterações. Abrir o histórico.",
+    "then": "Cada alteração é apresentada com o conteúdo alterado, o autor e a data e hora.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-26.2",
+    "story": "Consulta do histórico de alterações",
+    "criterion": "Pedido sem alterações",
+    "given": "A programadora visualiza um pedido sem alterações registadas.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir um pedido sem alterações. Abrir o histórico.",
+    "then": "É apresentada uma mensagem a indicar que o pedido não tem alterações.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-27.1",
+    "story": "Menção de um interveniente numa discussão",
+    "criterion": "Menção com notificação",
+    "given": "A programadora está autenticada e visualiza uma funcionalidade.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Abrir a discussão de uma funcionalidade. Escrever um comentário com @Marta Ferreira e publicar.",
+    "then": "O comentário fica registado na discussão. O interveniente mencionado recebe uma notificação.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-27.2",
+    "story": "Menção de um interveniente numa discussão",
+    "criterion": "Interveniente sem acesso",
+    "given": "A programadora está a escrever um comentário numa funcionalidade.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Escrever um comentário a mencionar um utilizador sem acesso à funcionalidade. Publicar.",
+    "then": "Esse utilizador não é notificado. É apresentada uma mensagem a indicar que não é possível mencionar esse utilizador.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-27.3",
+    "story": "Menção de um interveniente numa discussão",
+    "criterion": "Comentário vazio",
+    "given": "A programadora está a escrever um comentário numa funcionalidade.",
+    "when": "Abrir o ecrã \"Funcionalidade (programadora)\". Tentar publicar um comentário vazio.",
+    "then": "O comentário não é publicado. É apresentada uma mensagem a indicar que o comentário é obrigatório.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-28.1",
+    "story": "Consulta do espaço de trabalho da equipa",
+    "criterion": "Consulta do espaço da equipa",
+    "given": "A programadora está autenticada e pertence a uma equipa.",
+    "when": "Abrir o ecrã \"Espaço de trabalho da equipa\". Abrir o espaço de trabalho da sua equipa.",
+    "then": "São apresentados o quadro, as funcionalidades e as discussões internas da equipa.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-28.2",
+    "story": "Consulta do espaço de trabalho da equipa",
+    "criterion": "Equipa a que não pertence",
+    "given": "A programadora está autenticada.",
+    "when": "Abrir o ecrã \"Espaço de trabalho da equipa\". Abrir diretamente o espaço de trabalho de outra equipa.",
+    "then": "O acesso é negado. É apresentada uma mensagem a indicar que não tem permissão.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-29.1",
+    "story": "Consulta de métricas do projeto",
+    "criterion": "Consulta das métricas",
+    "given": "O gestor de projeto está autenticado.",
+    "when": "Abrir o ecrã \"Métricas do projeto\". Abrir o painel de métricas. Selecionar um período com atividade.",
+    "then": "São apresentados, para esse período, os pedidos submetidos, admitidos e rejeitados, as funcionalidades por release, o lead time, o cycle time, a carga das equipas e o progresso do roadmap.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-29.2",
+    "story": "Consulta de métricas do projeto",
+    "criterion": "Período inválido",
+    "given": "O gestor de projeto está no painel de métricas.",
+    "when": "Abrir o ecrã \"Métricas do projeto\". Selecionar uma data de início posterior à data de fim.",
+    "then": "As métricas não são calculadas. É apresentada uma mensagem a indicar que o período é inválido.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-29.3",
+    "story": "Consulta de métricas do projeto",
+    "criterion": "Período sem dados",
+    "given": "O gestor de projeto está no painel de métricas.",
+    "when": "Abrir o ecrã \"Métricas do projeto\". Selecionar um período sem atividade.",
+    "then": "É apresentada uma mensagem a indicar que não existem dados para o período.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-30.1",
+    "story": "Fusão de pedidos duplicados",
+    "criterion": "Fusão completa",
+    "given": "O Product Owner está autenticado. O pedido principal A é público e tem 5 votos. O pedido duplicado B é privado, tem 3 votos, histórico de edições e comentários. O cliente Y votou nos dois pedidos.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Selecionar A como principal e B como duplicado. Rever o resumo da fusão e confirmar. Abrir o pedido A, o seu histórico e os comentários.",
+    "then": "A mantém a visibilidade pública e passa a ter 7 votos únicos. O histórico e os comentários de B passam para A, mantendo o acesso restrito ao autor de B e aos intervenientes autorizados. B fica identificado como duplicado e ligado a A.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-30.2",
+    "story": "Fusão de pedidos duplicados",
+    "criterion": "Fusão de um pedido consigo próprio",
+    "given": "O Product Owner está a preparar uma fusão.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Selecionar o mesmo pedido como principal e como duplicado. Tentar fundir.",
+    "then": "A fusão não é realizada. É apresentada uma mensagem a indicar que tem de selecionar dois pedidos distintos.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-30.3",
+    "story": "Fusão de pedidos duplicados",
+    "criterion": "Fusão cancelada",
+    "given": "O Product Owner está a ver o resumo da fusão.",
+    "when": "Abrir o ecrã \"Comparar e fundir pedidos\". Preparar a fusão de A e B. No resumo, clicar em \"Cancelar\". Abrir A e B.",
+    "then": "Os dois pedidos mantêm-se inalterados.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-31.1",
+    "story": "Restrição da visibilidade de um pedido",
+    "criterion": "Pedido tornado privado",
+    "given": "O Product Owner está autenticado e visualiza um pedido público.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido público. Alterar a visibilidade para privado e guardar.",
+    "then": "O pedido deixa de estar disponível para os restantes clientes. Continua acessível ao autor e aos intervenientes internos autorizados.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-31.2",
+    "story": "Restrição da visibilidade de um pedido",
+    "criterion": "Acesso de outro cliente",
+    "given": "Um cliente não é autor nem interveniente autorizado de um pedido privado.",
+    "when": "Abrir diretamente o endereço do pedido privado e dos seus comentários.",
+    "then": "O acesso é negado e o conteúdo não é apresentado.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-31.3",
+    "story": "Restrição da visibilidade de um pedido",
+    "criterion": "Utilizador sem permissão",
+    "given": "Um cliente visualiza um pedido seu.",
+    "when": "Procurar a opção de visibilidade.",
+    "then": "A opção de alterar a visibilidade não está disponível.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-32.1",
+    "story": "Exportação do roadmap para PDF",
+    "criterion": "Exportação",
+    "given": "O gestor de projeto está autenticado e consulta o roadmap.",
+    "when": "Abrir o ecrã \"Roadmap e exportação PDF\". Abrir o roadmap. Selecionar o período e clicar em \"Exportar PDF\". Abrir o PDF gerado.",
+    "then": "É gerado um PDF com a linha temporal, as funcionalidades, as releases e os marcos desse período.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-32.2",
+    "story": "Exportação do roadmap para PDF",
+    "criterion": "Período inválido",
+    "given": "O gestor de projeto está a exportar o roadmap.",
+    "when": "Abrir o ecrã \"Roadmap e exportação PDF\". Selecionar uma data de início posterior à data de fim. Clicar em \"Exportar PDF\".",
+    "then": "O PDF não é gerado. É apresentada uma mensagem a indicar que o período é inválido.",
+    "priority": "Média"
+  },
+  {
+    "id": "TC-32.3",
+    "story": "Exportação do roadmap para PDF",
+    "criterion": "Período sem planeamento",
+    "given": "O gestor de projeto está a exportar o roadmap.",
+    "when": "Abrir o ecrã \"Roadmap e exportação PDF\". Selecionar um período sem planeamento. Clicar em \"Exportar PDF\".",
+    "then": "É apresentada uma mensagem a indicar que não existe planeamento para exportar.",
+    "priority": "Baixa"
+  },
+  {
+    "id": "TC-33.1",
+    "story": "Decisão de seleção de um pedido",
+    "criterion": "Admissão para análise",
+    "given": "O Product Owner está autenticado e visualiza um pedido \"Pendente de Análise\".",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido \"Pendente de Análise\". Escolher \"Admitir para análise\", escrever a justificação e confirmar. Abrir o product backlog.",
+    "then": "O pedido passa ao estado \"Admitido para Análise\" e integra o product backlog. A decisão fica visível ao autor e aos intervenientes internos autorizados.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-33.2",
+    "story": "Decisão de seleção de um pedido",
+    "criterion": "Rejeição com justificação",
+    "given": "O Product Owner visualiza um pedido \"Pendente de Análise\".",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido \"Pendente de Análise\". Escolher \"Rejeitar\", escrever a justificação e confirmar.",
+    "then": "O pedido passa ao estado \"Rejeitado\". Continua consultável pelo autor, com o motivo da rejeição.",
+    "priority": "Alta"
+  },
+  {
+    "id": "TC-33.3",
+    "story": "Decisão de seleção de um pedido",
+    "criterion": "Decisão sem justificação",
+    "given": "O Product Owner está a registar a decisão sobre um pedido.",
+    "when": "Abrir o ecrã \"Pedido - triagem e classificação\". Abrir um pedido \"Pendente de Análise\". Tentar admitir e depois rejeitar sem justificação.",
+    "then": "A decisão não é registada. É apresentada uma mensagem a indicar que a justificação é obrigatória.",
+    "priority": "Média"
+  }
+]

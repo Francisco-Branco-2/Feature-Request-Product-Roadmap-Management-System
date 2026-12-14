@@ -29,5 +29,13 @@ services:
       retries: 30
       start_period: 20s
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: erprms-mailpit
+    restart: unless-stopped
+    ports:
+      - "1026:1025"
+      - "8026:8025"
+
 volumes:
   erprms_mysql_data:

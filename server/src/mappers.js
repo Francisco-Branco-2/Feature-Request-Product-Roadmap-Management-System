@@ -127,9 +127,12 @@ export function mapFeature(row) {
     request_number: pedidoId,
     release_id: row.release_id != null ? Number(row.release_id) : null,
     status,
+    request_status: STATUS_TO_API[row.request_status] || row.request_status || null,
     team: row.team_name || null,
+    team_id: row.equipa_id != null ? Number(row.equipa_id) : null,
     estimate_points: row.estimativa_esforco != null ? Number(row.estimativa_esforco) : null,
     sprint: row.sprint_label || null,
+    sprint_id: row.sprint_id != null ? Number(row.sprint_id) : null,
     assignee_id: row.responsavel_id != null ? Number(row.responsavel_id) : null,
     assignee_name: row.assignee_name || null,
     dependency_code: row.dependency_code || null,
@@ -180,6 +183,7 @@ export function mapRelease(row) {
     description: null,
     data_inicio: row.data_inicio,
     data_fim: row.data_fim,
+    capacity: row.capacidade == null ? null : Number(row.capacidade),
   };
 }
 

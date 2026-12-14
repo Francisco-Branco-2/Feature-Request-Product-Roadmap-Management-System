@@ -4,6 +4,8 @@ import { api } from '../../api/client';
 import { useI18n } from '../../hooks/useI18n';
 import { StatusPill } from '../../components/StatusPill';
 import { useToast } from '../../hooks/useToast';
+import { RequestPriority } from './RequestPriority';
+import { RequestStory } from './RequestStory';
 
 export default function PoRequestDetail() {
   const { number } = useParams();
@@ -11,6 +13,8 @@ export default function PoRequestDetail() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [tags, setTags] = useState([]);
+  const [newTagName, setNewTagName] = useState('');
   const [tab, setTab] = useState('triage');
   const [question, setQuestion] = useState('');
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -25,9 +29,14 @@ export default function PoRequestDetail() {
   const [story, setStory] = useState({ as_a: '', i_want: '', so_that: '', criteria: [] });
 
   const load = async () => {
-    const [req, cats] = await Promise.all([api(`/requests/${number}`), api('/categories')]);
+    const [req, cats, availableTags] = await Promise.all([
+      api(`/requests/${number}`),
+      api('/categories'),
+      api('/tags'),
+    ]);
     setData(req);
     setCategories(cats);
+    setTags(availableTags);
     setForm({
       category_id: req.category_id || '',
       business_value: req.business_value || 'medium',
@@ -130,6 +139,70 @@ export default function PoRequestDetail() {
                 <option value="private">{t('private')}</option>
               </select>
             </div>
+            <div className="field">
+              <label>{lang === 'pt' ? 'Etiquetas' : 'Tags'}</label>
+              <div className="stack" style={{ gap: 6 }}>
+                {tags.map((tag) => {
+                  const checked = data.tags?.some((attached) => attached.id === tag.id) || false;
+                  return (
+                    <label key={tag.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={async () => {
+                          try {
+                            if (checked) {
+                              await api(`/requests/${number}/tags/${tag.id}`, { method: 'DELETE' });
+                            } else {
+                              await api(`/requests/${number}/tags`, {
+                                method: 'POST',
+                                body: JSON.stringify({ tag_id: tag.id }),
+                              });
+                            }
+                            await load();
+                          } catch (error) {
+                            toast.show(error.message || t('error'));
+                          }
+                        }}
+                      />
+                      {tag.name}
+                    </label>
+                  );
+                })}
+                {!tags.length ? <span className="muted">{t('noResults')}</span> : null}
+                <form
+                  className="row"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    try {
+                      const created = await api('/tags', {
+                        method: 'POST',
+                        body: JSON.stringify({ name: newTagName }),
+                      });
+                      await api(`/requests/${number}/tags`, {
+                        method: 'POST',
+                        body: JSON.stringify({ tag_id: created.id }),
+                      });
+                      setNewTagName('');
+                      await load();
+                    } catch (error) {
+                      toast.show(error.message || t('error'));
+                    }
+                  }}
+                >
+                  <input
+                    aria-label={lang === 'pt' ? 'Nova etiqueta' : 'New tag'}
+                    maxLength={100}
+                    value={newTagName}
+                    onChange={(event) => setNewTagName(event.target.value)}
+                    placeholder={lang === 'pt' ? 'Nova etiqueta' : 'New tag'}
+                  />
+                  <button className="btn btn-sm" type="submit" disabled={!newTagName.trim()}>
+                    {lang === 'pt' ? 'Criar e associar' : 'Create and assign'}
+                  </button>
+                </form>
+              </div>
+            </div>
             <div className="row">
               <button
                 className="btn btn-primary"
@@ -191,148 +264,18 @@ export default function PoRequestDetail() {
         </div>
       )}
 
-      {tab === 'priority' && (
-        <div className="grid-2">
-          <div className="card">
-            <div className="field">
-              <label>{t('businessValue')}</label>
-              <select
-                value={form.business_value}
-                onChange={(e) => setForm({ ...form, business_value: e.target.value })}
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>{t('effort')}</label>
-              <input
-                type="number"
-                min="1"
-                max="21"
-                value={form.effort}
-                onChange={(e) => setForm({ ...form, effort: Number(e.target.value) })}
-              />
-            </div>
-            <div className="field">
-              <label>{t('finalPriority')}</label>
-              <input
-                type="number"
-                min="1"
-                max="99"
-                value={form.final_priority}
-                onChange={(e) => setForm({ ...form, final_priority: Number(e.target.value) })}
-              />
-            </div>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => patch(form, lang === 'pt' ? 'Prioridade guardada' : 'Priority saved')}
-            >
-              {t('save')}
-            </button>
-          </div>
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>{t('aiSuggestion')}</h3>
-            <p style={{ fontSize: 32, fontWeight: 700, margin: '8px 0' }}>{data.ai_score ?? '—'}</p>
-            <p className="muted">{data.ai_rationale}</p>
-            <button
-              className="btn"
-              type="button"
-              onClick={async () => {
-                await api(`/requests/${number}/ai-priority`, { method: 'POST' });
-                toast.show(lang === 'pt' ? 'Sugestão atualizada' : 'Suggestion updated');
-                load();
-              }}
-            >
-              {t('refreshAi')}
-            </button>
-          </div>
-        </div>
-      )}
+      {tab === 'priority' && <RequestPriority form={form} setForm={setForm} patch={patch} data={data} number={number} load={load} />}
 
-      {tab === 'story' && (
-        <div className="card">
-          <div className="field">
-            <label>As a / Como</label>
-            <input value={story.as_a} onChange={(e) => setStory({ ...story, as_a: e.target.value })} />
-          </div>
-          <div className="field">
-            <label>I want / quero</label>
-            <input value={story.i_want} onChange={(e) => setStory({ ...story, i_want: e.target.value })} />
-          </div>
-          <div className="field">
-            <label>So that / para</label>
-            <input value={story.so_that} onChange={(e) => setStory({ ...story, so_that: e.target.value })} />
-          </div>
-          <h3>{t('acceptance')}</h3>
-          {(story.criteria || []).map((c, i) => (
-            <div key={i} className="field">
-              <label>{c.code || `CA${i + 1}`}</label>
-              <input
-                value={c.text}
-                onChange={(e) => {
-                  const criteria = [...story.criteria];
-                  criteria[i] = { ...criteria[i], text: e.target.value };
-                  setStory({ ...story, criteria });
-                }}
-              />
-            </div>
-          ))}
-          <div className="row">
-            <button
-              className="btn"
-              type="button"
-              onClick={() =>
-                setStory({
-                  ...story,
-                  criteria: [
-                    ...story.criteria,
-                    { code: `CA${story.criteria.length + 1}`, text: '' },
-                  ],
-                })
-              }
-            >
-              + CA
-            </button>
-            <button
-              className="btn"
-              type="button"
-              onClick={async () => {
-                await api(`/requests/${number}/user-story`, {
-                  method: 'POST',
-                  body: JSON.stringify({ ...story, status: 'draft' }),
-                });
-                toast.show(lang === 'pt' ? 'Rascunho gerado' : 'Draft generated');
-                load();
-              }}
-            >
-              {t('generateStory')}
-            </button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={async () => {
-                await api(`/requests/${number}/user-story`, {
-                  method: 'POST',
-                  body: JSON.stringify({ ...story, status: 'approved' }),
-                });
-                toast.show(lang === 'pt' ? 'User story aprovada' : 'User story approved');
-                load();
-              }}
-            >
-              {t('approveStory')}
-            </button>
-          </div>
-        </div>
-      )}
+      {tab === 'story' && <RequestStory story={story} setStory={setStory} number={number} load={load} />}
 
       {tab === 'history' && (
         <div className="card">
           {data.history?.map((h) => (
             <div key={h.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--borda-padrao)' }}>
               <strong>{h.actor_name || '—'}</strong> · {h.action}
+              <div className="muted">
+                {h.created_at ? new Date(`${String(h.created_at).slice(0, 19).replace(' ', 'T')}Z`).toLocaleString(lang === 'pt' ? 'pt-PT' : 'en-US') : '—'}
+              </div>
               <div className="muted">{h.detail}</div>
             </div>
           ))}
