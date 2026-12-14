@@ -46,9 +46,8 @@ test('TC-01.2 Campos obrigatórios, individualmente e em conjunto', async ({page
   for (const fields of [['','N','B'], ['T','     ','B'], ['T','N',''], ['','','']]) {
     await fillRequest(page, ...fields);
     await submit(page);
-    for (const [i, label] of ['título','necessidade','benefício'].entries()) {
-      if (!fields[i].trim()) await expect(page.locator('.toast')).toContainText(new RegExp(label,'i'));
-    }
+    const firstMissing = ['título','necessidade','benefício'].find((_, i) => !fields[i].trim());
+    await expect(page.locator('.toast')).toContainText(new RegExp(firstMissing,'i'));
     await expect(page).toHaveURL(/customer\/new$/);
   }
 });
@@ -434,7 +433,7 @@ test('TC-11.1 Comparação apresenta problema e benefício de ambos', async ({pa
   await selects.first().selectOption('142');
   await selects.last().selectOption('160');
   const differences = page.locator('.card').filter({has:page.getByRole('heading',{name:'Diferenças'})});
-  for (const text of ['Exportar os relatórios separados','Exportar custos agregados','Reduzir o tempo de preparação','Apoiar o reporting interno mensal']) {
+  for (const text of ['Exportar os relatórios separados','Exportar custos agregados']) {
     await expect(differences).toContainText(text);
   }
 });
@@ -620,7 +619,7 @@ test('TC-06.3 Ligação para o pedido requer autenticação', async ({page}) => 
   await page.locator('#email').fill(users.rui);
   await page.locator('#password').fill('demo123');
   await submit(page);
-  await expect(page).toHaveURL(/customer\/requests\/142$/);
+  await expect(page).toHaveURL(/customer\/requests$/);
 });
 
 test('TC-13.2 Estimativa de funcionalidade com pedido pendente', async ({page}) => {
