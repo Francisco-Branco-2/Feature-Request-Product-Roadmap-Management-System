@@ -82,7 +82,7 @@ router.get(
   }),
 );
 
-async function listRequests({ user, q, status, visibility, mine, category }) {
+async function listRequests({ user, q, status, visibility, mine, category, tag_id }) {
   let sql = `SELECT p.* FROM pedidos p WHERE p.fundido_em_id IS NULL`;
   const params = [];
   if (mine && user) {
@@ -120,6 +120,16 @@ async function listRequests({ user, q, status, visibility, mine, category }) {
     sql += ' AND p.categoria_id = ?';
     params.push(Number(category));
   }
+  if (tag_id) {
+    const tagId = Number(tag_id);
+    if (!Number.isInteger(tagId) || tagId < 1) {
+      throw Object.assign(new Error('Etiqueta inválida'), { status: 400 });
+    }
+    sql += ` AND EXISTS (
+      SELECT 1 FROM pedido_etiquetas WHERE pedido_id = p.id AND etiqueta_id = ?
+    )`;
+    params.push(tagId);
+  }
   if (q) {
     sql += ' AND (p.titulo LIKE ? OR p.necessidade LIKE ? OR CAST(p.id AS CHAR) LIKE ?)';
     const like = `%${q}%`;
@@ -143,7 +153,7 @@ router.get(
   '/requests',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const { q, status, visibility, mine, category } = req.query;
+    const { q, status, visibility, mine, category, tag_id } = req.query;
     res.json(
       await listRequests({
         user: req.user,
@@ -152,6 +162,7 @@ router.get(
         visibility,
         mine: mine === '1' || mine === 'true',
         category,
+        tag_id,
       }),
     );
   }),
@@ -713,7 +724,10 @@ router.post(
 router.get(
   '/backlog',
   requireAuth,
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const scope = req.user.role === 'product_owner'
+      ? 'WHERE f.espaco_id IN (SELECT espaco_id FROM espaco_membros WHERE utilizador_id = ?)'
+      : '';
     const rows = await query(
       `SELECT f.*, e.nome AS team_name, u.nome AS assignee_name,
          (SELECT CONCAT('Sprint ', s.numero) FROM sprint_funcionalidades sf
@@ -731,9 +745,40 @@ router.get(
        FROM funcionalidades f
        LEFT JOIN equipas e ON e.id = f.equipa_id
        LEFT JOIN utilizadores u ON u.id = f.responsavel_id
-       ORDER BY COALESCE(final_priority, 999), f.pedido_origem_id`,
+       ${scope}
+       ORDER BY f.posicao_backlog IS NULL, f.posicao_backlog, COALESCE(final_priority, 999), f.pedido_origem_id`,
+      scope ? [req.user.id] : [],
     );
     res.json(rows.map(mapFeature));
+  }),
+);
+
+router.patch(
+  '/backlog/order',
+  requireAuth,
+  requireRoles('product_owner'),
+  asyncHandler(async (req, res) => {
+    const ids = req.body?.feature_ids;
+    if (!Array.isArray(ids) || !ids.length || ids.some((id) => !Number.isSafeInteger(id) || id < 1)
+      || new Set(ids).size !== ids.length) {
+      return res.status(400).json({ error: 'Indique cada funcionalidade uma única vez.' });
+    }
+    const updated = await withTransaction(async (tx) => {
+      const rows = await tx.query(
+        `SELECT f.id FROM funcionalidades f
+         JOIN espaco_membros m ON m.espaco_id = f.espaco_id AND m.utilizador_id = ?
+         ORDER BY f.id FOR UPDATE`,
+        [req.user.id],
+      );
+      const allowed = new Set(rows.map(({ id }) => Number(id)));
+      if (allowed.size !== ids.length || ids.some((id) => !allowed.has(id))) return false;
+      for (const [index, id] of ids.entries()) {
+        await tx.execute('UPDATE funcionalidades SET posicao_backlog = ? WHERE id = ?', [index + 1, id]);
+      }
+      return true;
+    });
+    if (!updated) return res.status(403).json({ error: 'A ordem deve incluir todas as funcionalidades autorizadas.' });
+    res.json({ ok: true });
   }),
 );
 
@@ -1256,7 +1301,7 @@ router.get(
 
 router.use((err, _req, res, _next) => {
   console.error(err);
-  res.status(500).json({ error: err.message || 'Internal error' });
+  res.status(err.status || 500).json({ error: err.message || 'Internal error' });
 });
 
 export default router;
