@@ -253,7 +253,7 @@ test('TC-33.2 Rejeição e justificação visíveis ao autor', async ({page,brow
 
 for (const [id,role,path,action] of [
   ['05.2','rui','/customer/requests/142','Responder'],
-  ['27.3','ines','/dev/features/F-131','Enviar']
+  ['27.3','ines','/dev/features/F-133','Enviar']
 ]) {
   test('TC-'+id+' Comentário vazio ou só com espaços', async ({page}) => {
     await enter(page,role,path);
@@ -376,4 +376,209 @@ test('TC-33.3 Decisão sem justificação', async ({page}) => {
   await expect(page.getByText(/justificação.*obrigatória/i)).toBeVisible();
   await page.reload();
   await expect(page.locator('.pill').filter({hasText:/pendente de análise/i})).toBeVisible();
+});
+
+test('TC-28.1 Quadro, funcionalidades e discussões da equipa', async ({page}) => {
+  await enter(page,'ines','/dev/workspace');
+  await expect(page.locator('.kanban-card').first()).toBeVisible();
+  await button(page,'Funcionalidades').click();
+  await page.locator('tbody a').filter({hasText:'F-142'}).click();
+  await expect(page.getByRole('heading',{name:'Discussões'})).toBeVisible();
+  await expect(page.getByText(/@Marta o centro de custo inclui subcentros/)).toBeVisible();
+});
+
+test('TC-27.1 Menção publicada e notificação recebida', async ({page,browser}) => {
+  await enter(page,'ines','/dev/features/F-142');
+  const message = '@Marta Ferreira o limite de exportação é por mês? ' + randomUUID();
+  await page.locator('textarea').fill(message);
+  await button(page,'Enviar').click();
+  await expect(page.getByText(message,{exact:true})).toBeVisible();
+  const po = await browser.newPage({baseURL:test.info().project.use.baseURL});
+  try {
+    await enter(po,'marta','/po/notifications');
+    await expect(po.locator('a.card').filter({hasText:message})).toBeVisible();
+  } finally { await po.close(); }
+});
+
+test('TC-11.3 Comparar pedidos distintos conserva ambos', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  async function snapshot(id) {
+    await page.goto('/po/requests/'+id);
+    await expect(page.locator('h1.page-title')).toContainText('#'+id);
+    return page.locator('.grid-2 > .card').first().innerText();
+  }
+  const ids = ['142','151'];
+  const before = [];
+  for (const id of ids) before.push(await snapshot(id));
+  await page.goto('/po/merge');
+  for (const [i,id] of ids.entries()) await page.locator('.field select').nth(i).selectOption(id);
+  await expect(page.locator('.card strong')).toHaveText(['#142','#151']);
+  for (const [i,id] of ids.entries()) expect(await snapshot(id)).toBe(before[i]);
+});
+
+test('TC-17.1 Estado da funcionalidade visível ao Product Owner', async ({page,browser}) => {
+  await enter(page,'ines','/dev/features/F-142');
+  await page.locator('.field select').selectOption('in_development');
+  await expect(page.getByText('Estado atualizado')).toBeVisible();
+  const po = await browser.newPage({baseURL:test.info().project.use.baseURL});
+  try {
+    await enter(po,'marta','/po/backlog');
+    await expect(po.locator('tr, .kanban-card').filter({hasText:'F-142'}).first()).toContainText('in_development');
+  } finally { await po.close(); }
+});
+
+test('TC-11.1 Comparação apresenta problema e benefício de ambos', async ({page}) => {
+  await enter(page,'marta','/po/merge');
+  const selects = page.locator('.field select');
+  await selects.first().selectOption('142');
+  await selects.last().selectOption('160');
+  const differences = page.locator('.card').filter({has:page.getByRole('heading',{name:'Diferenças'})});
+  for (const text of ['Exportar os relatórios separados','Exportar custos agregados','Reduzir o tempo de preparação','Apoiar o reporting interno mensal']) {
+    await expect(differences).toContainText(text);
+  }
+});
+
+test('TC-23.1 Rascunho associado ao pedido admitido', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'User story').click();
+  await button(page,'Gerar rascunho').click();
+  await expect(page.getByText('Rascunho gerado')).toBeVisible();
+  await page.reload();
+  await button(page,'User story').click();
+  const fields = page.locator('.field input');
+  await expect(fields.nth(0)).toHaveValue(/\S/);
+  await expect(fields.nth(1)).toHaveValue(/export/i);
+  await expect(fields.nth(2)).toHaveValue(/\S/);
+});
+
+test('TC-23.3 Indisponibilidade da geração de user story', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'User story').click();
+  await page.route('**/142/user-story',r => r.fulfill({status:503,body:'{}'}));
+  await button(page,'Gerar rascunho').click();
+  await expect(page.getByText(/geraç[ãa]o.*(indisponível|não.*disponível)/i)).toBeVisible();
+});
+
+test('TC-21.1 Linha temporal mostra funcionalidades, releases e marcos', async ({page}) => {
+  await enter(page,'paulo','/pm/releases');
+  const release = page.locator('.grid-2 h3').first();
+  const version = (await release.innerText()).split(' · ')[0];
+  await page.goto('/pm/roadmap');
+  const timeline = page.locator('.roadmap-board');
+  await expect(timeline.locator('.kanban-card').first()).toBeVisible();
+  await expect(timeline).toContainText(version);
+  await expect(timeline).toContainText('Demonstração ao cliente');
+  await expect(timeline).toContainText(/\d+%/);
+});
+
+test('TC-14.2 Prioridade definida pelo Product Owner prevalece', async ({page}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'Prioridade').click();
+  const priority = page.getByRole('spinbutton').last();
+  await priority.fill('2');
+  await button(page,'Guardar').click();
+  await expect(page.getByText('Prioridade guardada')).toBeVisible();
+  await page.reload();
+  await button(page,'Prioridade').click();
+  await expect(priority).toHaveValue('2');
+});
+
+test('TC-12.2 Avaliação exige valor de negócio', async ({page}) => {
+  await enter(page,'marta','/po/requests/151');
+  await button(page,'Prioridade').click();
+  const select = page.locator('.field select');
+  await select.selectOption('',{timeout:3000});
+  await button(page,'Guardar').click();
+  await expect(page.getByText(/valor.*negócio.*obrigatório/i)).toBeVisible();
+});
+
+test('TC-20.2 Marco sem nome, sem data e sem ambos', async ({page}) => {
+  await enter(page,'paulo','/pm/releases');
+  await button(page,'Novo marco').click();
+  for (const [name,date] of [['','2027-03-15'],['Fim dos testes',''],['','']]) {
+    const modal = page.locator('.modal');
+    await modal.locator('input').first().fill(name);
+    await modal.locator('input[type=date]').fill(date);
+    await button(modal,'Guardar').click();
+    for (const [missing,message] of [[!name,/nome.*obrigatório|descrição.*obrigatória/i],[!date,/data.*obrigatória/i]]) {
+      if (missing) await expect(page.getByText(message)).toBeVisible();
+    }
+  }
+});
+
+test('TC-24.1 Critério associado à história e visível à programadora', async ({page,browser}) => {
+  await enter(page,'marta','/po/requests/142');
+  await button(page,'User story').click();
+  const criterion = 'Dado um centro de custo, quando exporto, então obtenho um ficheiro separado. '+randomUUID();
+  await button(page,'+ CA').click();
+  await page.locator('.card .field input').last().fill(criterion);
+  await button(page,'Aprovar user story').click();
+  await expect(page.getByText('User story aprovada')).toBeVisible();
+  const dev = await browser.newPage({baseURL:test.info().project.use.baseURL});
+  try {
+    await enter(dev,'ines','/dev/features/F-142');
+    const story = dev.getByRole('link',{name:/user story/i});
+    if (await story.count()) await story.click();
+    await expect(dev.getByText(criterion,{exact:true})).toBeVisible();
+  } finally { await dev.close(); }
+});
+
+async function freshRequest(page) {
+  await enter(page,'rui','/customer/new');
+  const title = 'Pedido de teste '+randomUUID();
+  await fillRequest(page,title,'Exportar o relatório mensal','Poupar tempo');
+  await submit(page);
+  await page.getByRole('row').filter({hasText:title}).click();
+  await expect(page.locator('h1.page-title')).toContainText(title);
+  return {title,number:new URL(page.url()).pathname.split('/').pop()};
+}
+
+test('TC-07.2 Categoria obrigatória', async ({page,browser}) => {
+  const request = await freshRequest(page);
+  const po = await browser.newPage({baseURL:test.info().project.use.baseURL});
+  try {
+    await enter(po,'marta','/po/requests/'+request.number);
+    await expect(po.locator('.field select').first()).toHaveValue('');
+    await button(po,'Guardar').click();
+    await expect(po.getByText(/categoria.*obrigatória|selecione.*categoria/i)).toBeVisible();
+  } finally { await po.close(); }
+});
+
+for (const id of ['31.1','31.2']) {
+  test('TC-'+id+' Visibilidade privada entre clientes', async ({page,browser}) => {
+    const {title,number} = await freshRequest(page);
+    const po = await browser.newPage({baseURL:test.info().project.use.baseURL});
+    const ana = await browser.newPage({baseURL:test.info().project.use.baseURL});
+    try {
+      await enter(po,'marta','/po/requests/'+number);
+      await po.locator('select').filter({has:po.locator('option[value=private]')}).selectOption('private');
+      await button(po,'Guardar').click();
+      await expect(po.getByText('Descrição guardada')).toBeVisible();
+      if (id==='31.2') {
+        await enter(ana,'ana','/customer/requests/'+number);
+        await expect(ana.getByText(/sem permissão|acesso negado|não tem permissão/i)).toBeVisible();
+        await expect(ana.getByText(title)).toHaveCount(0);
+      } else {
+        await enter(ana,'ana','/customer/search');
+        await search(ana,title);
+        await expect(ana.locator('.search-result')).toHaveCount(0);
+        await page.reload();
+        await expect(page.locator('h1')).toContainText(title);
+        await expect(page.getByText('Privado',{exact:true})).toBeVisible();
+        await po.reload();
+        await expect(po.locator('h1')).toContainText(title);
+      }
+    } finally { await po.close(); await ana.close(); }
+  });
+}
+
+test('TC-14.3 Pedido sem avaliação de impacto', async ({page,browser}) => {
+  const {number} = await freshRequest(page);
+  const po = await browser.newPage({baseURL:test.info().project.use.baseURL});
+  try {
+    await enter(po,'marta','/po/requests/'+number);
+    await button(po,'Prioridade').click();
+    await button(po,'Atualizar sugestão IA').click();
+    await expect(po.getByText(/dados insuficientes/i)).toBeVisible();
+  } finally { await po.close(); }
 });

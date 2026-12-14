@@ -54,3 +54,5 @@ npx playwright show-report
 ```
 
 Repõe o seed na instância de testes antes de repetir a suite. Os testes usam as contas e os pedidos conhecidos do seed e exercitam ações que alteram o seu estado.
+
+O artefacto do workflow inclui também `test-results/execucao.csv`. O CSV distingue as verificações aprovadas, as falhas com a observação do Playwright e os casos por executar.

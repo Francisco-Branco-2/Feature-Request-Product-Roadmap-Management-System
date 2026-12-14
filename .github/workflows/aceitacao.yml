@@ -22,4 +22,6 @@ jobs:
         if: always()
         with:
           name: relatorio-playwright
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/execucao.csv
