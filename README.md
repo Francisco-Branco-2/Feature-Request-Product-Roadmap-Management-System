@@ -57,3 +57,5 @@ npx playwright show-report
 Repõe o seed e os dados de fixtures.sql na instância de testes antes de repetir a suite. Os testes usam as contas e os pedidos conhecidos do seed e exercitam ações que alteram o seu estado.
 
 O artefacto do workflow inclui também `test-results/execucao.csv`. O CSV distingue as verificações aprovadas, as falhas com a observação do Playwright e os casos por executar.
+
+O trabalho corresponde a [ERPRMS-50](https://ubi-eng-software.atlassian.net/browse/ERPRMS-50). A execução gera `Matriz_ERPRMS.xlsx` com as 14 colunas do modelo de aula, critérios em Dado / Quando / Então, prioridade, estado e ligação à execução. Os IDs de defeito ficam disponíveis para preencher depois da triagem no Jira.
