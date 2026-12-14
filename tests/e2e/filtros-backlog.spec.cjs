@@ -78,4 +78,3 @@ test('TC-15.2 Backlog sem controlos de ordenação para a programadora', async (
   await expect(table.locator('button, input, select, [draggable=true]')).toHaveCount(0);
   await expect(page.getByRole('button',{name:/reordenar|mover|ordenar/i})).toHaveCount(0);
 });
-
