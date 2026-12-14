@@ -16,3 +16,6 @@ coverage/
 demo-video/
 *.mp4
 
+
+/test-results/
+/playwright-report/

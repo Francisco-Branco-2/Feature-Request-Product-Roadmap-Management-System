@@ -35,3 +35,22 @@ Se as portas 4000 ou 5173 estiverem ocupadas:
 fuser -k 4000/tcp 5173/tcp
 npm run dev
 ```
+
+## Testes de aceitação do Sprint 5
+
+A execução automática no GitHub Actions cria uma instância MySQL de demonstração e publica o relatório Playwright com os traces das falhas. A matriz em [COBERTURA.md](tests/e2e/COBERTURA.md) relaciona os testes com a especificação.
+
+Para reproduzir o workflow, usa uma cópia dedicada ao teste com uma instância MySQL descartável e as portas 3308 e 4173 disponíveis. O seed substitui os dados de demonstração. Instala também o cliente mysql ou mariadb para aplicar as migrações.
+
+```bash
+cp .env.example .env
+docker compose up --wait
+npm ci
+npx playwright install --with-deps chromium
+npm run seed
+npm run build -w client
+npm run test:e2e
+npx playwright show-report
+```
+
+Repõe o seed na instância de testes antes de repetir a suite. Os testes usam as contas e os pedidos conhecidos do seed e exercitam ações que alteram o seu estado.
