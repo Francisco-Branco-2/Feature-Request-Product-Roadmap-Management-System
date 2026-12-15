@@ -19,6 +19,8 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: erprms_test
+          MYSQL_USER: erprms
+          MYSQL_PASSWORD: erprms
         ports:
           - 3306:3306
         options: >-
@@ -105,8 +107,8 @@ jobs:
           SERVER_PORT: 4000
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: 3306
-          MYSQL_USER: root
-          MYSQL_PASSWORD: root
+          MYSQL_USER: erprms
+          MYSQL_PASSWORD: erprms
           MYSQL_DATABASE: erprms_test
           MYSQL_ROOT_USER: root
           MYSQL_ROOT_PASSWORD: root
@@ -132,13 +134,15 @@ jobs:
             sudo apt-get install -y -qq default-mysql-client
           fi
 
-          # Aguardar MySQL pronto na porta 3306
+          # Aguardar MySQL pronto na porta 3306 e garantir utilizador da aplicação
           for i in $(seq 1 30); do
             if mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -proot --silent; then
               break
             fi
             sleep 1
           done
+
+          mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE USER IF NOT EXISTS 'erprms'@'%' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'localhost' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'127.0.0.1' IDENTIFIED BY 'erprms';"
 
           # Extrair o mesmo ZIP que será publicado para uma pasta limpa fora do checkout
           rm -rf "$VERIFY_DIR"
@@ -151,8 +155,8 @@ jobs:
           cp .env.example .env
           sed -i 's/^MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
           sed -i 's/^MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
-          sed -i 's/^MYSQL_USER=.*/MYSQL_USER=root/' .env || true
-          sed -i 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=root/' .env || true
+          sed -i 's/^MYSQL_USER=.*/MYSQL_USER=erprms/' .env || true
+          sed -i 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=erprms/' .env || true
           sed -i 's/^MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms_test/' .env || true
           sed -i 's/^PORT=.*/PORT=4000/' .env || true
           sed -i 's/^SERVER_PORT=.*/SERVER_PORT=4000/' .env || true
