@@ -1,17 +1,23 @@
 const fs = require('node:fs');
-const path = require('node:path');
 const cases = require('./criterios.json');
 
 class AcceptanceResults {
   constructor() {
     this.results = new Map();
     this.automated = new Set();
+    this.coverageErrors = [];
   }
 
   onBegin(_config, suite) {
     for (const test of suite.allTests()) {
       const id = test.title.match(/TC-\d+\.\d+/)?.[0];
-      if (id) this.automated.add(id);
+      if (!id) {
+        this.coverageErrors.push(`Teste sem identificador: ${test.title}`);
+        continue;
+      }
+      if (!cases.some((criterion) => criterion.id === id)) this.coverageErrors.push(`Caso desconhecido: ${id}`);
+      if (this.automated.has(id)) this.coverageErrors.push(`Caso duplicado: ${id}`);
+      this.automated.add(id);
     }
   }
 
@@ -77,6 +83,16 @@ class AcceptanceResults {
       .join('\r\n');
     fs.mkdirSync('test-results', { recursive: true });
     fs.writeFileSync('test-results/execucao.csv', `\uFEFF${csv}\r\n`);
+
+    if (process.env.ERPRMS_REQUIRE_FULL_ACCEPTANCE !== '1') return;
+    const unverified = cases
+      .filter(({ id }) => this.results.get(id)?.state !== 'Passou')
+      .map(({ id }) => id);
+    if (unverified.length) this.coverageErrors.push(`Casos sem aprovação: ${unverified.join(', ')}`);
+    if (this.coverageErrors.length) {
+      console.error(this.coverageErrors.join('\n'));
+      return { status: 'failed' };
+    }
   }
 }
 

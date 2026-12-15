@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useI18n } from '../../hooks/useI18n';
@@ -21,28 +21,35 @@ export default function SearchRequests() {
   const [categories, setCategories] = useState([]);
   const [tags, setTags] = useState([]);
   const [rows, setRows] = useState([]);
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const latestSearch = useRef(0);
 
   const search = async (selected = filters) => {
+    const request = ++latestSearch.current;
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(selected)) {
       if (value) params.set(key, value);
     }
     try {
       const data = await api(`/requests/search?${params.toString()}`);
-      setRows(data);
+      if (request === latestSearch.current) {
+        setRows(data);
+        setSubmittedQuery(selected.q.trim());
+      }
     } catch (error) {
-      toast.show(error.message || t('error'));
+      if (request === latestSearch.current) toast.show(error.message || t('error'));
     }
   };
 
   useEffect(() => {
+    search();
     Promise.all([api('/categories'), api('/tags')])
       .then(([cats, availableTags]) => {
         setCategories(cats);
         setTags(availableTags);
-        search();
       })
       .catch((error) => toast.show(error.message || t('error')));
+    return () => { latestSearch.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -59,6 +66,7 @@ export default function SearchRequests() {
         }}
       >
         <input
+          aria-label={lang === 'pt' ? 'Pesquisar por texto' : 'Search by text'}
           style={{
             flex: 1,
             height: 40,
@@ -112,6 +120,7 @@ export default function SearchRequests() {
       </form>
       <p className="muted" style={{ marginBottom: 12 }}>
         {rows.length} {lang === 'pt' ? 'resultados' : 'results'}
+        {submittedQuery && (lang === 'pt' ? ' para ' : ' for ') + submittedQuery}
       </p>
       {rows.map((r) => (
         <Link key={r.id} className="search-result" to={`/customer/requests/${r.number}`}>

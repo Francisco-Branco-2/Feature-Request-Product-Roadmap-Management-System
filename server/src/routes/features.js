@@ -2,6 +2,7 @@ import { execute, query, queryOne } from '../db.js';
 import { requireAuth, requireRoles } from '../auth.js';
 import { enrichRequest, loadFeatureByCode, loadFeatureRowByCode } from '../helpers.js';
 import { mapStory } from '../mappers.js';
+import { createNotification } from '../email.js';
 import { asyncHandler } from './http.js';
 import { assertFeatureAccess } from './access.js';
 
@@ -119,6 +120,45 @@ export function registerFeaturesRoutes(router) {
        JOIN utilizadores u ON u.id = c.autor_id WHERE c.id = ?`,
         [result.insertId],
       );
+      let mentionWarning = null;
+      if (body.includes('@')) {
+        const people = await query(
+          `SELECT u.id, u.nome,
+           CASE WHEN po.utilizador_id IS NOT NULL THEN 'product_owner'
+                WHEN pm.utilizador_id IS NOT NULL THEN 'project_manager'
+                WHEN d.utilizador_id IS NOT NULL THEN 'developer'
+                ELSE 'customer' END AS role
+           FROM utilizadores u
+           LEFT JOIN product_owners po ON po.utilizador_id = u.id
+           LEFT JOIN gestores_projeto pm ON pm.utilizador_id = u.id
+           LEFT JOIN programadores d ON d.utilizador_id = u.id
+           WHERE u.id <> ?`,
+          [req.user.id],
+        );
+        const featurePaths = { product_owner: '/po', project_manager: '/pm', developer: '/dev' };
+        const message = body.normalize('NFC').toLowerCase();
+        for (const person of people) {
+          const mention = '@' + person.nome.normalize('NFC').toLowerCase();
+          if (!message.split(mention).slice(1).some((suffix) => !/^[\p{L}\p{N}_]/u.test(suffix))) continue;
+          try {
+            await assertFeatureAccess(person, feat);
+          } catch (error) {
+            if (error.status === 403) {
+              mentionWarning = 'Não é possível mencionar este utilizador porque não tem acesso à funcionalidade.';
+              continue;
+            }
+            throw error;
+          }
+          await createNotification({
+            recipientId: person.id,
+            requestId: feat.pedido_origem_id,
+            commentId: row.id,
+            title: `Menção em ${req.params.code}`,
+            body: body.trim(),
+            link: `${featurePaths[person.role]}/features/${req.params.code}`,
+          });
+        }
+      }
       res.status(201).json({
         id: Number(row.id),
         feature_id: Number(row.funcionalidade_id),
@@ -126,6 +166,7 @@ export function registerFeaturesRoutes(router) {
         body: row.texto,
         created_at: row.data_hora,
         author_name: row.author_name,
+        mention_warning: mentionWarning,
       });
     }),
   );

@@ -109,6 +109,7 @@ export function registerRequestDetailsRoutes(router) {
       const enriched = await enrichRequest(row, req.user.id);
       res.json({
         ...enriched,
+        decision_reason: internal || Number(row.cliente_id) === req.user.id ? row.justificacao_decisao : null,
         updated_relative: relativeTime(row.atualizado_em),
         status_label: STATUS_LABELS[enriched.status] || { pt: enriched.status, en: enriched.status },
         comments,

@@ -6,6 +6,21 @@ export function RequestStory({ story, setStory, number, load }) {
   const { t, lang } = useI18n();
   const toast = useToast();
 
+  const saveStory = async (status, message) => {
+    try {
+      await api(`/requests/${number}/user-story`, {
+        method: 'POST',
+        body: JSON.stringify({ ...story, status }),
+      });
+      toast.show(message);
+      await load();
+    } catch (error) {
+      toast.show(error.status === 503
+        ? (lang === 'pt' ? 'Geração de user story indisponível.' : 'User story generation unavailable.')
+        : error.message || t('error'));
+    }
+  };
+
   return (
     <div className="card">
       <div className="field">
@@ -53,28 +68,14 @@ export function RequestStory({ story, setStory, number, load }) {
         <button
           className="btn"
           type="button"
-          onClick={async () => {
-            await api(`/requests/${number}/user-story`, {
-              method: 'POST',
-              body: JSON.stringify({ ...story, status: 'draft' }),
-            });
-            toast.show(lang === 'pt' ? 'Rascunho gerado' : 'Draft generated');
-            load();
-          }}
+          onClick={() => saveStory('draft', lang === 'pt' ? 'Rascunho gerado' : 'Draft generated')}
         >
           {t('generateStory')}
         </button>
         <button
           className="btn btn-primary"
           type="button"
-          onClick={async () => {
-            await api(`/requests/${number}/user-story`, {
-              method: 'POST',
-              body: JSON.stringify({ ...story, status: 'approved' }),
-            });
-            toast.show(lang === 'pt' ? 'User story aprovada' : 'User story approved');
-            load();
-          }}
+          onClick={() => saveStory('approved', lang === 'pt' ? 'User story aprovada' : 'User story approved')}
         >
           {t('approveStory')}
         </button>

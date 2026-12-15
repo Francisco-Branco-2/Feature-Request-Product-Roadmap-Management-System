@@ -50,7 +50,7 @@ export async function assertProductAccess(user, productId) {
 }
 
 export async function assertReleaseAccess(user, releaseId) {
-  const release = await queryOne('SELECT id, produto_id FROM releases WHERE id = ?', [releaseId]);
+  const release = await queryOne('SELECT id, produto_id, data_inicio, data_fim FROM releases WHERE id = ?', [releaseId]);
   if (!release) {
     const error = new Error('Release not found');
     error.status = 404;

@@ -26,13 +26,16 @@ export default function Roadmap() {
     load().catch(() => {});
   }, []);
 
-  const quarters = Object.keys(data.quarters || {}).sort();
   const releaseQuarter = (release) => {
     const date = release.data_fim || release.target_date;
     if (!date) return '';
     const [year, month] = date.split('-').map(Number);
     return `${year}-Q${Math.ceil(month / 3)}`;
   };
+  const quarters = [...new Set([
+    ...Object.keys(data.quarters || {}),
+    ...(data.releases || []).map(releaseQuarter).filter(Boolean),
+  ])].sort();
   const exportRoadmap = async () => {
     if (isReversedDateRange(range)) {
       setExportError(invalidDateRangeMessage);
@@ -118,7 +121,17 @@ export default function Roadmap() {
             <div key={q} className="card roadmap-col">
               <h3>{q}</h3>
               {data.releases?.filter((release) => releaseQuarter(release) === q).map((release) => (
-                <h4 key={release.id} style={{ margin: '0 0 8px' }}>{release.name}</h4>
+                <div key={release.id} style={{ marginBottom: 8 }}>
+                  <h4>{release.name} · {release.progress}%</h4>
+                  {release.milestones.map((milestone) => (
+                    <div className="row" key={milestone.id}>
+                      <span>{milestone.target_date} · {milestone.name}</span>
+                      <StatusPill status={milestone.status} label={milestone.status === 'done'
+                        ? (lang === 'pt' ? 'Concluído' : 'Done')
+                        : (lang === 'pt' ? 'Planeado' : 'Planned')} />
+                    </div>
+                  ))}
+                </div>
               ))}
               {(data.quarters[q] || []).map((item) => (
                 <div key={item.id} className="kanban-card">

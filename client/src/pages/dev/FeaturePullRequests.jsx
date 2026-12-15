@@ -6,9 +6,6 @@ export function FeaturePullRequests({ code, userStoryId, canManage, pullRequests
   const { t } = useI18n();
   const toast = useToast();
 
-  const validPullRequestReference = /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*\/?$/i.test(
-    pullRequestReference.trim(),
-  );
 
   return (
     <div className="card">
@@ -48,6 +45,7 @@ export function FeaturePullRequests({ code, userStoryId, canManage, pullRequests
         <form
           className="row"
           style={{ marginTop: 12 }}
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
             try {
@@ -71,13 +69,12 @@ export function FeaturePullRequests({ code, userStoryId, canManage, pullRequests
             <input
               type="url"
               required
-              pattern="https://github\.com/.+"
               placeholder="https://github.com/organizacao/repositorio/pull/123"
               value={pullRequestReference}
               onChange={(event) => setPullRequestReference(event.target.value)}
             />
           </label>
-          <button className="btn btn-primary" type="submit" disabled={!validPullRequestReference}>
+          <button className="btn btn-primary" type="submit">
             Associar
           </button>
         </form>

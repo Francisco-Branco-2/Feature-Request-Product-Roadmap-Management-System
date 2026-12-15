@@ -43,6 +43,10 @@ export function registerFeatureUpdatesRoutes(router) {
       ) {
         return res.status(403).json({ error: 'Forbidden for this planning change' });
       }
+      if (status !== undefined && req.user.role === 'developer' &&
+          Number(feat.responsavel_id) !== req.user.id) {
+        return res.status(403).json({ error: 'Só a pessoa responsável pode alterar o estado.' });
+      }
       if (
         status !== undefined &&
         !['backlog', 'ready', 'in_development', 'done'].includes(status)
@@ -54,7 +58,7 @@ export function registerFeatureUpdatesRoutes(router) {
         estimate_points !== null &&
         (!Number.isFinite(Number(estimate_points)) || Number(estimate_points) <= 0)
       ) {
-        return res.status(400).json({ error: 'Estimate must be greater than zero' });
+        return res.status(400).json({ error: 'A estimativa tem de ser positiva.' });
       }
 
       const fields = [];

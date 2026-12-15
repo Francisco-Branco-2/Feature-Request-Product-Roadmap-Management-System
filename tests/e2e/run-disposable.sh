@@ -14,6 +14,7 @@ mysql_container="erprms-test-mysql-${run_id}"
 mailpit_container="erprms-test-mailpit-${run_id}"
 mysql_port="${ERPRMS_TEST_MYSQL_PORT:-3310}"
 smtp_port="${ERPRMS_TEST_SMTP_PORT:-1026}"
+mailpit_port="${ERPRMS_TEST_MAILPIT_PORT:-8027}"
 
 cleanup() {
   docker stop "$mysql_container" >/dev/null 2>&1 || true
@@ -33,6 +34,7 @@ docker run --rm --detach \
 docker run --rm --detach \
   --name "$mailpit_container" \
   --publish "127.0.0.1:${smtp_port}:1025" \
+  --publish "127.0.0.1:${mailpit_port}:8025" \
   axllent/mailpit
 
 ready=false
@@ -58,10 +60,11 @@ export MYSQL_ROOT_PASSWORD=test-root
 export SMTP_HOST=127.0.0.1
 export SMTP_PORT="$smtp_port"
 export SMTP_SECURE=false
+export ERPRMS_TEST_MAILPIT_URL="http://127.0.0.1:${mailpit_port}"
 export APP_URL=http://127.0.0.1:4173
 
 npm run db:migrate -w server
 npm run seed -w server
-docker exec -i "$mysql_container" mysql -uerprms -perprms erprms < tests/e2e/fixtures.sql
+docker exec -i "$mysql_container" mysql --default-character-set=utf8mb4 -uerprms -perprms erprms < tests/e2e/fixtures.sql
 npm run build
 npm run test:e2e -- "$@"

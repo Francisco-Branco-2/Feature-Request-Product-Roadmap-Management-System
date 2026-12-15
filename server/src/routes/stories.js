@@ -11,6 +11,9 @@ export function registerStoriesRoutes(router) {
     asyncHandler(async (req, res) => {
       const row = await queryOne('SELECT * FROM pedidos WHERE id = ?', [Number(req.params.number)]);
       if (!row) return res.status(404).json({ error: 'Not found' });
+      if (row.estado !== 'ADMITIDO_ANALISE') {
+        return res.status(400).json({ error: 'O pedido tem de estar admitido para análise.' });
+      }
       let { as_a, i_want, so_that, status, criteria } = req.body || {};
       if (!as_a) {
         as_a = 'utilizador do produto';
@@ -36,16 +39,6 @@ export function registerStoriesRoutes(router) {
 
       let feat = await queryOne('SELECT * FROM funcionalidades WHERE pedido_origem_id = ?', [row.id]);
       if (!feat) {
-        if (row.estado !== 'ADMITIDO_ANALISE') {
-          await execute(
-            `UPDATE pedidos SET estado = 'ADMITIDO_ANALISE',
-             justificacao_decisao = COALESCE(justificacao_decisao, 'Admitido para gerar user story'),
-             decidido_por = COALESCE(decidido_por, ?),
-             decidido_em = COALESCE(decidido_em, UTC_TIMESTAMP(6))
-           WHERE id = ?`,
-            [req.user.id, row.id],
-          );
-        }
         const produtoId = row.produto_id;
         const espaco = await queryOne(
           'SELECT id FROM espacos_trabalho WHERE produto_id = ? ORDER BY id LIMIT 1',

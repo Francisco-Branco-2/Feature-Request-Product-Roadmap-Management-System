@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth, homeForRole } from './hooks/useAuth';
 import { CustomerLayout, DevLayout, PmLayout, PoLayout } from './components/Layouts';
 import Login from './pages/Login';
@@ -20,8 +20,9 @@ import Releases from './pages/pm/Releases';
 
 function Guard({ roles, children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <p style={{ padding: 40 }}>Loading…</p>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search + location.hash }} />;
   if (roles && !roles.includes(user.role)) {
     return <Navigate to={homeForRole(user.role)} replace />;
   }

@@ -9,7 +9,7 @@ export async function saveRequestDescription(
   const needText = typeof need === 'string' ? need.trim() : null;
   const benefitText = typeof benefit === 'string' ? benefit.trim() : null;
   if (!needText || !benefitText) {
-    const error = new Error('need and benefit are required');
+    const error = new Error('A descrição (necessidade e benefício) é obrigatória.');
     error.status = 400;
     throw error;
   }
