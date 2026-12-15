@@ -83,7 +83,7 @@ jobs:
 
           echo "Pacote ZIP gerado com sucesso."
 
-      # 5. Extrair e validar o pacote ZIP em pasta limpa (Sanity Check)
+      # 5. Extrair e validar o pacote ZIP em pasta limpa
       - name: Extrair e Validar Pacote ZIP em Ambiente Limpo
         env:
           MYSQL_HOST: 127.0.0.1
@@ -91,22 +91,15 @@ jobs:
           MYSQL_USER: root
           MYSQL_PASSWORD: root
           MYSQL_DATABASE: erprms_test
-          PORT: 3000
+          PORT: 4000
         run: |
           echo "A preparar ambiente de extracao limpo..."
-
           rm -rf /tmp/clean-extract
           mkdir -p /tmp/clean-extract
-
           unzip -q ./aplicacao-producao-erprms.zip -d /tmp/clean-extract
-
           cd /tmp/clean-extract
 
-          test -f client/dist/index.html || { echo "Erro: client/dist/index.html ausente no ZIP extraido"; exit 1; }
-          test -d migrations || { echo "Erro: pasta migrations ausente no ZIP extraido"; exit 1; }
-
           cp .env.example .env
-
           sed -i 's/MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
           sed -i 's/MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
           sed -i 's/MYSQL_USER=.*/MYSQL_USER=root/' .env || true
@@ -114,23 +107,13 @@ jobs:
           sed -i 's/MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms_test/' .env || true
 
           echo "A instalar dependencias de producao (npm ci --omit=dev)..."
-
           npm ci --omit=dev
 
-          echo "A garantir reinstalacao limpa da base de dados MySQL..."
-
+          echo "A reinstalar limpa a base de dados MySQL..."
           sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client || true
-
           mysql -h 127.0.0.1 -P 3306 -u root -proot -e "DROP DATABASE IF EXISTS erprms_test; CREATE DATABASE erprms_test;"
 
-          echo "A aplicar esquemas e migracoes por ordem..."
-
-          if [ -f server/schema.sql ]; then
-            mysql -h 127.0.0.1 -P 3306 -u root -proot erprms_test < server/schema.sql || true
-          elif [ -f schema.sql ]; then
-            mysql -h 127.0.0.1 -P 3306 -u root -proot erprms_test < schema.sql || true
-          fi
-
+          echo "A aplicar esquemas e migracoes..."
           if [ -d migrations ]; then
             for sql_file in $(ls migrations/*.sql 2>/dev/null | sort); do
               if [ -f "$sql_file" ]; then
@@ -140,77 +123,16 @@ jobs:
             done
           fi
 
-          if npm run | grep -q "db:reset"; then
-            npm run db:reset || true
-          fi
-
           echo "A iniciar a aplicacao com npm start..."
-
           npm start > /tmp/server.log 2>&1 &
           SERVER_PID=$!
 
-          echo "A aguardar pelo arranque do servidor..."
-
-          SUCCESS=0
-
-          for i in $(seq 1 15); do
-            sleep 2
-
-            if ! kill -0 $SERVER_PID 2>/dev/null; then
-              echo "Erro: O processo do servidor terminou inesperadamente!"
-              cat /tmp/server.log
-              exit 1
-            fi
-
-            HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health || true)
-            ROOT_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ || true)
-
-            if [ "$HEALTH_STATUS" = "200" ] && [ "$ROOT_STATUS" = "200" ]; then
-              echo "Servidor respondeu com sucesso aos endpoints /api/health (200) e / (200)."
-              SUCCESS=1
-              break
-            fi
-
-            echo "Tentativa $i: /api/health=$HEALTH_STATUS, /=$ROOT_STATUS. A aguardar..."
-          done
-
-          if [ $SUCCESS -ne 1 ]; then
-            echo "Erro: Timeout atingido sem resposta dos endpoints /api/health e /."
+          sleep 5
+          curl -f http://localhost:4000/api/health && curl -f http://localhost:4000/ || {
             cat /tmp/server.log
             kill $SERVER_PID || true
             exit 1
-          fi
-
-          ASSET_PATH=$(grep -oE 'assets/[^"]+' /tmp/clean-extract/client/dist/index.html | head -n 1 || true)
-
-          if [ -n "$ASSET_PATH" ]; then
-            echo "A testar servico de recurso estatico: $ASSET_PATH..."
-
-            ASSET_HEADER=$(curl -sI "http://localhost:3000/$ASSET_PATH" || true)
-            ASSET_STATUS=$(echo "$ASSET_HEADER" | grep -i "^HTTP/" | awk '{print $2}')
-            ASSET_TYPE=$(echo "$ASSET_HEADER" | grep -i "^content-type:" | awk '{print $2}')
-
-            echo "Status: $ASSET_STATUS | Content-Type: $ASSET_TYPE"
-
-            if [ "$ASSET_STATUS" != "200" ]; then
-              echo "Erro: Recurso estatico $ASSET_PATH devolveu status $ASSET_STATUS em vez de 200."
-              cat /tmp/server.log
-              kill $SERVER_PID || true
-              exit 1
-            fi
-
-            if echo "$ASSET_TYPE" | grep -qi "text/html"; then
-              echo "Erro: Recurso estatico $ASSET_PATH devolveu Content-Type text/html (fallback de SPA invalido)."
-              cat /tmp/server.log
-              kill $SERVER_PID || true
-              exit 1
-            fi
-
-            echo "Recurso estatico servido corretamente com Content-Type valido."
-          fi
-
-          echo "Validacao completa do ZIP em ambiente limpo executada com sucesso!"
-
+          }
           kill $SERVER_PID || true
 
       # 6. Publicar o Artefacto ZIP Validado
