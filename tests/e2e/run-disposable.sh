@@ -64,4 +64,4 @@ npm run db:migrate -w server
 npm run seed -w server
 docker exec -i "$mysql_container" mysql -uerprms -perprms erprms < tests/e2e/fixtures.sql
 npm run build
-npm run test:e2e
+npm run test:e2e -- "$@"

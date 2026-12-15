@@ -1,43 +1,42 @@
-name: CI Pipeline - Build & Code Quality
+name: CI do ERPRMS
 
-# Dispara a pipeline a cada push ou Pull Request nas branches main e develop
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main, develop]
   pull_request:
-    branches: [ main, develop ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-lint:
+  build-and-acceptance:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      # 1. Copia o código-fonte do repositório para o servidor do GitHub Actions
-      - name: Checkout do Código
-        uses: actions/checkout@v4
-
-      # 2. Configura o ambiente de execução (exemplo em Python 3.11)
-      - name: Configurar Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      # 3. Instala dependências e ferramentas de análise estática
-      - name: Instalar Dependências e Linter
-        run: |
-          python -m pip install --upgrade pip
-          pip install flake8
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-
-      # 4. Análise Estática de Código (Verifica erros de sintaxe e avisos)
-      - name: Executar Linter (Flake8)
-        run: |
-          # Deteção de erros críticos de sintaxe e imports não utilizados
-          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-          # Alerta para complexidade e linhas demasiado longas
-          flake8 . --count --max-complexity=10 --max-line-length=127 --statistics
-
-      # 5. Teste de Compilação / Build
-      - name: Validar Build do Projeto
-        run: |
-          echo "Compilação e validação do repositório concluídas com sucesso!"
+      - run: npm ci
+      - run: python -m pip install flake8==7.3.0 openpyxl==3.1.5
+      - run: python -m flake8 tests/e2e --count --select=E9,F63,F7,F82
+      - run: npx playwright install --with-deps chromium
+      - name: Compilar e executar testes de aceitação prioritários
+        run: npm run test:acceptance -- --grep 'TC-(06\.3|10\.[1234]|15\.[12]|28\.1|29\.[23]|30\.2|32\.[123])'
+      - name: Gerar matriz de rastreabilidade
+        if: always() && hashFiles('test-results/execucao.csv') != ''
+        run: npm run test:matrix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-erprms
+          path: |
+            playwright-report/
+            test-results/execucao.csv
+            test-results/*.xlsx
+          if-no-files-found: warn
