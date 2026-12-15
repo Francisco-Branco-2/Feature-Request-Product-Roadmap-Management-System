@@ -114,6 +114,8 @@ test('TC-02.3 Pesquisa exclui o pedido privado de outro cliente', async ({page})
 test('TC-04.1 Estado e acompanhamento do pedido próprio', async ({page}) => {
   await enter(page,'rui','/customer/requests');
   await page.getByRole('row').filter({hasText:'Pedido admitido para consulta E2E'}).click();
+  await expect(page).toHaveURL(/\/customer\/requests\/\d+$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Pedido admitido para consulta E2E');
   await expect(page.locator('.pill').filter({hasText:/admitido/i})).toBeVisible();
   await expect(page.getByRole('heading',{name:/acompanhamento/i})).toBeVisible();
   await expect(page.getByText('Pergunta por responder',{exact:true})).toBeVisible();
