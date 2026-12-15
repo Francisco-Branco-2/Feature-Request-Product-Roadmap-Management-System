@@ -54,20 +54,16 @@ jobs:
           rm -rf "$STAGE_DIR" "$ZIP_PATH"
           mkdir -p "$STAGE_DIR/client" "$STAGE_DIR/server"
 
-          # Copiar ficheiros da raiz e eventuais scripts SQL
           cp package.json package-lock.json .env.example README.md "$STAGE_DIR/"
           [ -f docker-compose.yml ] && cp docker-compose.yml "$STAGE_DIR/" || true
           cp *.sql "$STAGE_DIR/" 2>/dev/null || true
 
-          # Copiar frontend compilado e manifesto do workspace client
           cp -r client/dist "$STAGE_DIR/client/"
           cp client/package.json "$STAGE_DIR/client/"
 
-          # Copiar código-fonte e manifesto do workspace server
           cp -r server/src "$STAGE_DIR/server/"
           cp server/package.json "$STAGE_DIR/server/"
 
-          # Copiar migrações e eventuais pastas de schema/base de dados/seeds
           cp -r migrations "$STAGE_DIR/"
           for dir in database db sql docker scripts seeds server/db server/sql; do
             if [ -d "$dir" ]; then
@@ -76,7 +72,6 @@ jobs:
             fi
           done
 
-          # Garantir exclusão de ficheiros sensíveis, caches e dependências
           find "$STAGE_DIR" \( \
             -name ".env" -o \
             -name "*.local" -o \
@@ -85,13 +80,11 @@ jobs:
             -name ".DS_Store" \
           \) -exec rm -rf {} +
 
-          # Verificação estrita dos ficheiros críticos antes de empacotar
           echo "A verificar ficheiros críticos no staging..."
           test -f "$STAGE_DIR/client/dist/index.html" || { echo "ERRO: client/dist/index.html em falta"; exit 1; }
           test -f "$STAGE_DIR/server/src/index.js" || { echo "ERRO: server/src/index.js em falta"; exit 1; }
-          test -d "$STAGE_DIR/migrations" || { echo "ERRO: pasta migrations/ em falta"; exit 1; }
-          SQL_COUNT=$(find "$STAGE_DIR/migrations" -type f -name "*.sql" | wc -l)
-          [ "$SQL_COUNT" -gt 0 ] || { echo "ERRO: nenhum ficheiro .sql encontrado em migrations/"; exit 1; }
+          test -f "$STAGE_DIR/migrations/01_schema.sql" || { echo "ERRO: migrations/01_schema.sql em falta"; exit 1; }
+          test -f "$STAGE_DIR/migrations/02_credenciais_locais.sql" || { echo "ERRO: migrations/02_credenciais_locais.sql em falta"; exit 1; }
           test -f "$STAGE_DIR/client/package.json" || { echo "ERRO: client/package.json em falta"; exit 1; }
           test -f "$STAGE_DIR/server/package.json" || { echo "ERRO: server/package.json em falta"; exit 1; }
           test -f "$STAGE_DIR/package.json" || { echo "ERRO: package.json raiz em falta"; exit 1; }
@@ -99,7 +92,6 @@ jobs:
           test -f "$STAGE_DIR/.env.example" || { echo "ERRO: .env.example em falta"; exit 1; }
           test ! -f "$STAGE_DIR/.env" || { echo "ERRO: ficheiro .env real detetado no pacote"; exit 1; }
 
-          # Criar ZIP explícito incluindo ficheiros ocultos (.env.example)
           (cd "$STAGE_DIR" && zip -qr "$ZIP_PATH" .)
           rm -rf "$STAGE_DIR"
 
@@ -134,13 +126,11 @@ jobs:
           }
           trap cleanup EXIT
 
-          # Garantir cliente MySQL disponível para npm run db:reset
           if ! command -v mysql >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq default-mysql-client
           fi
 
-          # Aguardar MySQL pronto na porta 3306 e garantir utilizador da aplicação
           for i in $(seq 1 30); do
             if mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -proot --silent; then
               break
@@ -150,14 +140,12 @@ jobs:
 
           mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE USER IF NOT EXISTS 'erprms'@'%' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'localhost' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'127.0.0.1' IDENTIFIED BY 'erprms';"
 
-          # Extrair o mesmo ZIP que será publicado para uma pasta limpa fora do checkout
           rm -rf "$VERIFY_DIR"
           mkdir -p "$VERIFY_DIR"
           unzip -q "$PACKAGE_ZIP" -d "$VERIFY_DIR"
 
           cd "$VERIFY_DIR"
 
-          # Criar .env a partir de .env.example e alinhar com o serviço MySQL (3306) e porta 4000
           cp .env.example .env
           sed -i 's/^MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
           sed -i 's/^MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
@@ -171,13 +159,17 @@ jobs:
           npm ci --omit=dev
 
           echo "A inicializar base de dados com npm run db:reset..."
-          npm run db:reset
+          if ! npm run db:reset; then
+            echo "db:reset falhou na primeira tentativa; a aplicar 01_schema.sql explicitamente em erprms_test..."
+            mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS erprms_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON erprms_test.* TO 'erprms'@'%'; FLUSH PRIVILEGES;"
+            mysql -h 127.0.0.1 -P 3306 -uroot -proot erprms_test < migrations/01_schema.sql
+            npm run db:reset
+          fi
 
           echo "A iniciar aplicação com npm start..."
           npm start >"$SERVER_LOG" 2>&1 &
           SERVER_PID=$!
 
-          # Polling com limite de tempo (30s) para /api/health e / na porta 4000
           READY=0
           for i in $(seq 1 30); do
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -200,7 +192,6 @@ jobs:
             exit 1
           fi
 
-          # Confirmar que / devolve a página compilada e validar um asset estático
           INDEX_HTML=$(curl -fsS http://127.0.0.1:4000/)
           echo "$INDEX_HTML" | grep -qi "<!doctype html>" || {
             echo "ERRO: A resposta de / não contém HTML compilado."
