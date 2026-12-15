@@ -67,7 +67,7 @@ Este repositório utiliza **GitHub Actions** para garantir a qualidade do códig
   - Publicação automática dos relatórios da execução (relatório HTML, CSV e Matriz de Testes Excel) na secção de artefactos do workflow.
 
 - **Continuous Delivery (`.github/workflows/cd.yml`)**
-  - Disparada automaticamente após qualquer *push* ou *merge* aprovado na branch `main`.
+  - Executada nos Pull Requests com destino a `main` e nos *pushes* para `main`.
   - Compilação de produção do frontend Vite (`client/dist/`) e preparação dos ficheiros de backend (`server/`, `package.json`, `package-lock.json`).
   - Empacotamento automático do artefacto de produção (`aplicacao-producao-erprms.zip`) na secção **Artifacts** do GitHub Actions (com validação estrita de existência de ficheiros).
 
@@ -81,26 +81,23 @@ Este repositório utiliza **GitHub Actions** para garantir a qualidade do códig
 
 A pipeline de **Continuous Delivery** (`.github/workflows/cd.yml`) gera e valida automaticamente o artefacto `aplicacao-producao-erprms.zip` em cada Pull Request e *merge* para `main`.
 
-#### Como descarregar, extrair e arrancar
+#### 1. Descarregar e extrair
 
-1. **Descarregar o artefacto:**
-   - Acede ao separador **Actions** do repositório no GitHub.
-   - Seleciona a execução mais recente concluída com sucesso do workflow **CD Pipeline - Entrega Contínua & Validação de Pacote**.
-   - Na secção **Artifacts**, descarrega `aplicacao-producao-erprms.zip`.
+Requisitos para executar o pacote: Node.js 20+, Docker com suporte para `docker compose up --wait` e um cliente de linha de comandos MySQL ou MariaDB (`mysql` ou `mariadb` no PATH da máquina onde corre o Node.js).
 
-2. **Extrair o pacote:**
-   - Extrai o conteúdo do ficheiro para uma pasta limpa.
-   - Em terminal Linux/macOS, por exemplo:
+1. No separador **Actions**, abre uma execução concluída com sucesso do workflow **CD Pipeline - Entrega Contínua & Validação de Pacote**.
+2. Em **Artifacts**, descarrega `aplicacao-producao-erprms`. O GitHub disponibiliza um ZIP que contém o pacote `aplicacao-producao-erprms.zip`.
+3. Extrai primeiro o ZIP descarregado e depois o ZIP que está dentro dele. Em Linux ou macOS, ajusta o nome do ficheiro descarregado se necessário:
 
    ```bash
-   mkdir -p erprms-prod
-   unzip aplicacao-producao-erprms.zip -d erprms-prod
+   unzip aplicacao-producao-erprms.zip -d erprms-download
+   unzip erprms-download/aplicacao-producao-erprms.zip -d erprms-prod
    cd erprms-prod
    ```
 
-   Em Windows, podes extrair o ZIP com o Explorador de Ficheiros e abrir o terminal nessa pasta.
+   Em Windows, extrai ambos os ZIPs com o Explorador de Ficheiros e abre um terminal na pasta que contém `package.json`, `.env.example` e `docker-compose.yml`.
 
-### 2. Configurar a aplicação e a base de dados
+#### 2. Configurar a aplicação e a base de dados
 
 1. Cria o ficheiro de configuração local a partir do exemplo:
 
@@ -114,7 +111,7 @@ A pipeline de **Continuous Delivery** (`.github/workflows/cd.yml`) gera e valida
    Copy-Item .env.example .env
    ```
 
-2. Confirma no ficheiro `.env` os valores predefinidos para Docker:
+2. Altera `APP_URL` no ficheiro `.env` para `http://localhost:4000` e confirma os restantes valores para Docker:
 
    ```dotenv
    PORT=4000
@@ -140,10 +137,10 @@ A pipeline de **Continuous Delivery** (`.github/workflows/cd.yml`) gera e valida
 3. Inicia o MySQL e o Mailpit:
 
    ```bash
-   docker compose up -d
+   docker compose up -d --wait
    ```
 
-   A primeira inicialização pode demorar alguns segundos. Para confirmar o estado dos serviços:
+   O comando aguarda que o MySQL passe a verificação de saúde. Para confirmar o estado dos serviços:
 
    ```bash
    docker compose ps
@@ -155,13 +152,13 @@ A pipeline de **Continuous Delivery** (`.github/workflows/cd.yml`) gera e valida
    npm ci --omit=dev
    ```
 
-5. Cria ou repõe o esquema e os dados demonstrativos da base de dados:
+5. Na instalação inicial, cria o esquema e os dados demonstrativos. Este comando apaga os dados existentes na base configurada:
 
    ```bash
    npm run db:reset
    ```
 
-### 3. Executar a aplicação
+#### 3. Executar a aplicação
 
 Inicia o servidor a partir da raiz da pasta extraída:
 
@@ -180,7 +177,7 @@ Os emails são enviados para o Mailpit local e não para os destinatários reais
 
 As ligações recebidas nos emails usam `APP_URL=http://localhost:4000` e continuam a exigir autenticação.
 
-### 4. Encerrar e reiniciar
+#### 4. Encerrar e reiniciar
 
 Para encerrar o servidor Node, usa `Ctrl+C` no terminal onde executaste `npm start`.
 
@@ -199,6 +196,6 @@ docker compose down -v
 Para reiniciar a aplicação depois de os serviços Docker já terem sido criados:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npm start
 ```

@@ -130,13 +130,26 @@ jobs:
           npm start > /tmp/server.log 2>&1 &
           SERVER_PID=$!
 
-          sleep 5
-          curl -f http://localhost:4000/api/health && curl -f http://localhost:4000/ || {
-            cat /tmp/server.log
-            kill $SERVER_PID || true
-            exit 1
+          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; if (( status != 0 )); then cat /tmp/server.log; fi' EXIT
+
+          base_url="http://127.0.0.1:$PORT"
+          curl --fail --silent --show-error --max-time 5 --retry 20 --retry-connrefused --retry-max-time 30 "$base_url/api/health"
+          curl --fail --silent --show-error --max-time 5 "$base_url/" --output served-index.html
+          cmp client/dist/index.html served-index.html
+
+          asset_path=$(node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+
+          const html = readFileSync('served-index.html', 'utf8');
+          const script = html.match(/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="(\/assets\/[\w.-]+\.js)"/);
+          if (!script) {
+            throw new Error('JavaScript principal não encontrado no HTML entregue');
           }
-          kill $SERVER_PID || true
+          console.log(script[1]);
+          JS
+          )
+          curl --fail --silent --show-error --max-time 5 "$base_url$asset_path" --output served-script.js
+          cmp "client/dist$asset_path" served-script.js
 
       # 6. Publicar o Artefacto ZIP Validado
       - name: Publicar Artefacto de Produção
