@@ -4,25 +4,57 @@ import { api } from '../../api/client';
 import { useI18n } from '../../hooks/useI18n';
 import { StatusPill } from '../../components/StatusPill';
 import { useToast } from '../../hooks/useToast';
+import { useAuth } from '../../hooks/useAuth';
+import { FeatureDependencies } from './FeatureDependencies';
+import { FeaturePullRequests } from './FeaturePullRequests';
+import { FeatureHistory } from './FeatureHistory';
 
 export default function FeatureDetail() {
   const { code } = useParams();
   const { t, lang } = useI18n();
   const toast = useToast();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [msg, setMsg] = useState('');
   const [estimate, setEstimate] = useState(5);
+  const [dependencies, setDependencies] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [dependencyCode, setDependencyCode] = useState('');
+  const [pullRequests, setPullRequests] = useState([]);
+  const [pullRequestReference, setPullRequestReference] = useState('');
+  const [history, setHistory] = useState([]);
 
-  const load = () => api(`/features/${code}`).then((d) => {
-    setData(d);
-    setEstimate(d.estimate_points || 5);
-  });
+  const load = async () => {
+    const [feature, links, allFeatures, pullRequestRows, historyRows] = await Promise.all([
+      api(`/features/${code}`),
+      api(`/features/${code}/dependencies`),
+      api('/backlog'),
+      api(`/features/${code}/pull-requests`),
+      api(`/features/${code}/history`),
+    ]);
+    setData(feature);
+    setEstimate(feature.estimate_points || 5);
+    setDependencies(links);
+    setPullRequests(pullRequestRows);
+    setHistory(historyRows);
+    setLoadError('');
+    setCandidates(
+      allFeatures.filter(
+        (item) => item.code !== code && !links.some((dependency) => dependency.code === item.code),
+      ),
+    );
+  };
 
   useEffect(() => {
-    load().catch(() => setData(null));
+    load().catch((error) => {
+      setData(null);
+      setLoadError(error.message || t('error'));
+      toast.show(error.message || t('error'));
+    });
   }, [code]);
 
-  if (!data) return <p>{t('loading')}</p>;
+  if (!data) return loadError ? <p role="alert">{loadError}</p> : <p>{t('loading')}</p>;
 
   return (
     <>
@@ -99,6 +131,32 @@ export default function FeatureDetail() {
               <p>{data.request.need}</p>
             </div>
           ) : null}
+          {data.user_story ? (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>História de utilizador</h3>
+              <p>
+                Como {data.user_story.as_a}, pretendo {data.user_story.i_want}, para {data.user_story.so_that}.
+              </p>
+            </div>
+          ) : null}
+          <FeatureDependencies
+            code={code}
+            dependencies={dependencies}
+            candidates={candidates}
+            dependencyCode={dependencyCode}
+            setDependencyCode={setDependencyCode}
+            load={load}
+          />
+          <FeaturePullRequests
+            code={code}
+            userStoryId={data.user_story?.id ?? null}
+            canManage={user?.role === 'developer'}
+            pullRequests={pullRequests}
+            pullRequestReference={pullRequestReference}
+            setPullRequestReference={setPullRequestReference}
+            load={load}
+          />
+          <FeatureHistory history={history} />
         </div>
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{t('discussions')}</h3>

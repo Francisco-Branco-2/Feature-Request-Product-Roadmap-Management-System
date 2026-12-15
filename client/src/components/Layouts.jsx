@@ -137,6 +137,7 @@ export function PmLayout() {
   const { t } = useI18n();
   const items = [
     { to: '/pm/releases', label: t('releases') },
+    { to: '/pm/backlog', label: t('backlog') },
     { to: '/pm/roadmap', label: t('roadmap') },
     { to: '/pm/metrics', label: t('metrics') },
     { to: '/pm/workspace', label: t('teamSpace') },

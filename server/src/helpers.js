@@ -190,6 +190,10 @@ export async function loadFeatureByPedidoId(pedidoId) {
         JOIN sprints s ON s.id = sf.sprint_id
         WHERE sf.funcionalidade_id = f.id AND sf.retirada_em IS NULL
         ORDER BY sf.incluida_em DESC LIMIT 1) AS sprint_label,
+       (SELECT s.id FROM sprint_funcionalidades sf
+        JOIN sprints s ON s.id = sf.sprint_id
+        WHERE sf.funcionalidade_id = f.id AND sf.retirada_em IS NULL
+        ORDER BY sf.incluida_em DESC LIMIT 1) AS sprint_id,
        (SELECT rf.release_id FROM release_funcionalidades rf
         WHERE rf.funcionalidade_id = f.id AND rf.retirada_em IS NULL
         ORDER BY rf.incluida_em DESC LIMIT 1) AS release_id,

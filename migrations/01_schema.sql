@@ -95,7 +95,8 @@ CREATE TABLE etiquetas (
  produto_id BIGINT UNSIGNED NOT NULL,
  nome VARCHAR(100) NOT NULL,
  UNIQUE KEY uq_etiqueta_nome (produto_id, nome),
- FOREIGN KEY (produto_id) REFERENCES produtos(id)
+ FOREIGN KEY (produto_id) REFERENCES produtos(id),
+ CONSTRAINT ck_etiqueta_nome CHECK (CHAR_LENGTH(TRIM(nome)) > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE pedidos (
@@ -259,7 +260,7 @@ CREATE TABLE comentarios (
  KEY ix_comentario_pedido (pedido_id, data_hora),
  KEY ix_comentario_func (funcionalidade_id, data_hora),
  FOREIGN KEY (pedido_id) REFERENCES pedidos(id),
- FOREIGN KEY (funcionalidade_id) REFERENCES funcionalidades(id),
+ CONSTRAINT fk_comentario_feature FOREIGN KEY (funcionalidade_id) REFERENCES funcionalidades(id),
  FOREIGN KEY (autor_id) REFERENCES utilizadores(id),
  FOREIGN KEY (resposta_a_id) REFERENCES comentarios(id),
  CONSTRAINT ck_comentario_destino CHECK ((pedido_id IS NOT NULL) + (funcionalidade_id IS NOT NULL) = 1),
@@ -299,14 +300,18 @@ CREATE TABLE criterios_aceitacao (
 ) ENGINE=InnoDB;
 CREATE TABLE pull_requests (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- user_story_id BIGINT UNSIGNED NOT NULL,
+ user_story_id BIGINT UNSIGNED NULL,
+ funcionalidade_id BIGINT UNSIGNED NULL,
  associado_por BIGINT UNSIGNED NOT NULL,
  identificador VARCHAR(200) NOT NULL,
  url VARCHAR(1000) NOT NULL,
  criado_em DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  UNIQUE KEY uq_pr_story_identificador (user_story_id, identificador),
+ UNIQUE KEY uq_pr_feature_identificador (funcionalidade_id, identificador),
  FOREIGN KEY (user_story_id) REFERENCES user_stories(id),
- FOREIGN KEY (associado_por) REFERENCES programadores(utilizador_id)
+ FOREIGN KEY (funcionalidade_id) REFERENCES funcionalidades(id),
+ FOREIGN KEY (associado_por) REFERENCES programadores(utilizador_id),
+ CONSTRAINT ck_pull_request_target CHECK (user_story_id IS NOT NULL OR funcionalidade_id IS NOT NULL)
 ) ENGINE=InnoDB;
 
 CREATE TABLE sprints (
@@ -331,9 +336,11 @@ CREATE TABLE releases (
  nome VARCHAR(150) NOT NULL,
  data_inicio DATE NOT NULL,
  data_fim DATE NOT NULL,
+ capacidade DECIMAL(10,2) NULL,
  criada_por BIGINT UNSIGNED NOT NULL,
  FOREIGN KEY (produto_id) REFERENCES produtos(id),
  FOREIGN KEY (criada_por) REFERENCES gestores_projeto(utilizador_id),
+ CONSTRAINT ck_release_capacidade CHECK (capacidade IS NULL OR capacidade >= 0),
  CONSTRAINT ck_release_datas CHECK (data_fim >= data_inicio)
 ) ENGINE=InnoDB;
 CREATE TABLE sprint_funcionalidades (

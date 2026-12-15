@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { closePool, mysqlConfig, queryOne } from './db.js';
 import { seed } from './seed.js';
+import { startEmailWorker } from './email.js';
 import routes from './routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,7 @@ async function ensureSeeded() {
 
 async function main() {
   await ensureSeeded();
+  startEmailWorker();
 
   const app = express();
   app.use(cors());
