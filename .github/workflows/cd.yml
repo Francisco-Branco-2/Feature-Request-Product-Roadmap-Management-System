@@ -22,86 +22,200 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=10s
           --health-timeout=5s
-          --health-retries=3
+          --health-retries=5
 
     steps:
-      # 1. Checkout do código
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      # 2. Configurar Node.js
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
 
-      # 3. Instalar dependências e fazer o build do Frontend
-      - name: Instalar dependências e Fazer Build
+      - name: Instalar dependências e compilar aplicação
         run: |
           npm ci
           npm run build
 
-      # 4. Verificação Estrita de Ficheiros Essenciais
-      - name: Validar Ficheiros Críticos do Pacote
+      - name: Preparar pasta de staging e gerar ZIP de produção
         run: |
-          echo "A verificar existência de ficheiros estruturais..."
-          test -f client/dist/index.html || { echo "Faltando: client/dist/index.html"; exit 1; }
-          test -d migrations || { echo "Faltando: pasta migrations/"; exit 1; }
-          test -f client/package.json || { echo "Faltando: client/package.json"; exit 1; }
-          test -f .env.example || { echo "Faltando: .env.example"; exit 1; }
-          echo "Todos os ficheiros estruturais estão presentes."
+          set -euo pipefail
 
-      # 5. Teste de arranque a partir de uma pasta limpa (Sanity Check)
-      - name: Validar arranque da aplicação em pasta limpa
+          STAGE_DIR="/tmp/erprms-stage"
+          ZIP_PATH="${{ runner.temp }}/aplicacao-producao-erprms.zip"
+
+          rm -rf "$STAGE_DIR" "$ZIP_PATH"
+          mkdir -p "$STAGE_DIR/client" "$STAGE_DIR/server"
+
+          # Copiar ficheiros da raiz
+          cp package.json package-lock.json .env.example README.md "$STAGE_DIR/"
+          [ -f docker-compose.yml ] && cp docker-compose.yml "$STAGE_DIR/" || true
+
+          # Copiar frontend compilado e manifesto do workspace client
+          cp -r client/dist "$STAGE_DIR/client/"
+          cp client/package.json "$STAGE_DIR/client/"
+
+          # Copiar código-fonte e manifesto do workspace server
+          cp -r server/src "$STAGE_DIR/server/"
+          cp server/package.json "$STAGE_DIR/server/"
+
+          # Copiar migrações e eventuais pastas auxiliares de BD/scripts
+          cp -r migrations "$STAGE_DIR/"
+          [ -d scripts ] && cp -r scripts "$STAGE_DIR/" || true
+          [ -d seeds ] && cp -r seeds "$STAGE_DIR/" || true
+
+          # Garantir exclusão de ficheiros sensíveis, caches e dependências
+          find "$STAGE_DIR" \( \
+            -name ".env" -o \
+            -name "*.local" -o \
+            -name "node_modules" -o \
+            -name "*.log" -o \
+            -name ".DS_Store" \
+          \) -exec rm -rf {} +
+
+          # Verificação estrita dos ficheiros críticos antes de empacotar
+          test -f "$STAGE_DIR/client/dist/index.html" || { echo "ERRO: client/dist/index.html em falta"; exit 1; }
+          test -f "$STAGE_DIR/server/src/index.js" || { echo "ERRO: server/src/index.js em falta"; exit 1; }
+          test -d "$STAGE_DIR/migrations" || { echo "ERRO: pasta migrations/ em falta"; exit 1; }
+          SQL_COUNT=$(find "$STAGE_DIR/migrations" -type f -name "*.sql" | wc -l)
+          [ "$SQL_COUNT" -gt 0 ] || { echo "ERRO: nenhum ficheiro .sql encontrado em migrations/"; exit 1; }
+          test -f "$STAGE_DIR/client/package.json" || { echo "ERRO: client/package.json em falta"; exit 1; }
+          test -f "$STAGE_DIR/server/package.json" || { echo "ERRO: server/package.json em falta"; exit 1; }
+          test -f "$STAGE_DIR/package.json" || { echo "ERRO: package.json raiz em falta"; exit 1; }
+          test -f "$STAGE_DIR/package-lock.json" || { echo "ERRO: package-lock.json em falta"; exit 1; }
+          test -f "$STAGE_DIR/.env.example" || { echo "ERRO: .env.example em falta"; exit 1; }
+          test ! -f "$STAGE_DIR/.env" || { echo "ERRO: ficheiro .env real detetado no pacote"; exit 1; }
+
+          # Criar ZIP explícito incluindo ficheiros ocultos (.env.example)
+          (cd "$STAGE_DIR" && zip -qr "$ZIP_PATH" .)
+          rm -rf "$STAGE_DIR"
+
+          echo "ZIP gerado com sucesso em $ZIP_PATH ($(du -h "$ZIP_PATH" | cut -f1))"
+          echo "PACKAGE_ZIP=$ZIP_PATH" >> "$GITHUB_ENV"
+
+      - name: Validar ZIP extraído em ambiente limpo com MySQL vazio
         env:
+          NODE_ENV: production
+          PORT: 4000
+          SERVER_PORT: 4000
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: 3306
           MYSQL_USER: root
           MYSQL_PASSWORD: root
           MYSQL_DATABASE: erprms_test
-          PORT: 3000
+          MYSQL_ROOT_USER: root
+          MYSQL_ROOT_PASSWORD: root
         run: |
-          echo "A criar diretório limpo de teste..."
-          mkdir -p /tmp/clean-app/client
-          # Copiar ficheiros da raiz
-          cp -r server migrations package.json package-lock.json .env.example README.md /tmp/clean-app/
-          [ -f docker-compose.yml ] && cp docker-compose.yml /tmp/clean-app/ || true
-          # Copiar ficheiros do frontend preservando a estrutura da pasta client/
-          cp -r client/dist /tmp/clean-app/client/
-          cp client/package.json /tmp/clean-app/client/
-          cd /tmp/clean-app
-          cp .env.example .env || true
-          echo "A instalar dependências de produção (npm ci --omit=dev)..."
-          npm ci --omit=dev
-          echo "A testar arranque do servidor com npm start..."
-          npm start &
-          SERVER_PID=$!
-          # Aguardar que o servidor inicie
-          sleep 5
-          # Validar que ambos os endpoints (/api/health E /) respondem com sucesso
-          curl -f http://localhost:3000/api/health && curl -f http://localhost:3000/ || { echo "Erro: O servidor nao respondeu nos endpoints /api/health e / no teste em pasta limpa!"; kill $SERVER_PID || true; exit 1; }
-          echo "Teste de arranque e validação de endpoints concluído com sucesso!"
-          kill $SERVER_PID || true
+          set -euo pipefail
 
-      # 6. Publicar Artefacto de Produção Completo
-      - name: Publicar Artefacto de Produção
+          VERIFY_DIR="/tmp/erprms-verify"
+          SERVER_LOG="/tmp/erprms-server.log"
+          SERVER_PID=""
+
+          cleanup() {
+            if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            rm -rf "$VERIFY_DIR" "$SERVER_LOG"
+          }
+          trap cleanup EXIT
+
+          # Garantir cliente MySQL disponível para npm run db:reset
+          if ! command -v mysql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq default-mysql-client
+          fi
+
+          # Aguardar MySQL pronto na porta 3306
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -proot --silent; then
+              break
+            fi
+            sleep 1
+          done
+
+          # Extrair o mesmo ZIP que será publicado para uma pasta limpa fora do checkout
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          unzip -q "$PACKAGE_ZIP" -d "$VERIFY_DIR"
+
+          cd "$VERIFY_DIR"
+
+          # Criar .env a partir de .env.example e alinhar com o serviço MySQL (3306) e porta 4000
+          cp .env.example .env
+          sed -i 's/^MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
+          sed -i 's/^MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
+          sed -i 's/^MYSQL_USER=.*/MYSQL_USER=root/' .env || true
+          sed -i 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=root/' .env || true
+          sed -i 's/^MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms_test/' .env || true
+          sed -i 's/^PORT=.*/PORT=4000/' .env || true
+          sed -i 's/^SERVER_PORT=.*/SERVER_PORT=4000/' .env || true
+
+          echo "A instalar dependências de produção..."
+          npm ci --omit=dev
+
+          echo "A inicializar base de dados com npm run db:reset..."
+          npm run db:reset
+
+          echo "A iniciar aplicação com npm start..."
+          npm start >"$SERVER_LOG" 2>&1 &
+          SERVER_PID=$!
+
+          # Polling com limite de tempo (30s) para /api/health e / na porta 4000
+          READY=0
+          for i in $(seq 1 30); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "ERRO: O processo do servidor terminou prematuramente. Logs:"
+              cat "$SERVER_LOG"
+              exit 1
+            fi
+
+            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null 2>&1 && \
+               curl -fsS http://127.0.0.1:4000/ >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "ERRO: Timeout à espera de /api/health e / na porta 4000. Logs do servidor:"
+            cat "$SERVER_LOG"
+            exit 1
+          fi
+
+          # Confirmar que / devolve a página compilada e validar um asset estático
+          INDEX_HTML=$(curl -fsS http://127.0.0.1:4000/)
+          echo "$INDEX_HTML" | grep -qi "<!doctype html>" || {
+            echo "ERRO: A resposta de / não contém HTML compilado."
+            cat "$SERVER_LOG"
+            exit 1
+          }
+
+          ASSET_PATH=$(echo "$INDEX_HTML" | grep -oE '/assets/[^"'\'' >]+\.(js|css)' | head -n 1 || true)
+          if [ -z "$ASSET_PATH" ]; then
+            echo "ERRO: Nenhum ficheiro estático /assets/*.{js,css} encontrado no HTML de /."
+            exit 1
+          fi
+
+          curl -fsS "http://127.0.0.1:4000${ASSET_PATH}" >/dev/null || {
+            echo "ERRO: Falha ao servir o asset estático ${ASSET_PATH}."
+            cat "$SERVER_LOG"
+            exit 1
+          }
+
+          echo "SUCESSO: /api/health, / e o asset ${ASSET_PATH} responderam corretamente na porta 4000 a partir do ZIP extraído."
+
+      - name: Publicar artefacto ZIP validado
         uses: actions/upload-artifact@v4
         with:
           name: aplicacao-producao-erprms
-          path: |
-            client/dist/
-            client/package.json
-            server/
-            migrations/
-            package.json
-            package-lock.json
-            .env.example
-            README.md
-            docker-compose.yml
-          include-hidden-files: true
+          path: ${{ env.PACKAGE_ZIP }}
           if-no-files-found: error
           retention-days: 7

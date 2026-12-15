@@ -54,3 +54,43 @@ npm run test:acceptance
 ```
 
 O catálogo dos 96 casos está em [criterios.json](tests/e2e/criterios.json). A execução gera o relatório HTML em `playwright-report/` e o CSV de rastreabilidade em `test-results/execucao.csv`. Para gerar a matriz Excel a partir desse CSV, instala `openpyxl` no ambiente Python e corre `npm run test:matrix`.
+
+## CI/CD & Governação do Repositório
+
+Este repositório utiliza **GitHub Actions** para garantir a qualidade do código através de integração contínua (CI) e automatizar a preparação de pacotes de produção (CD).
+
+### Pipelines de Automação
+
+- **Continuous Integration (`.github/workflows/ci.yml`)**
+  - Execução automatizada da suíte completa de **96 cenários de teste Playwright**.
+  - Provisionamento de serviços descartáveis em ambiente de CI: **MySQL** (base de dados) e **Mailpit** (servidor de teste de e-mail com Nodemailer 10.6.7).
+  - Publicação automática dos relatórios da execução (relatório HTML, CSV e Matriz de Testes Excel) na secção de artefactos do workflow.
+
+- **Continuous Delivery (`.github/workflows/cd.yml`)**
+  - Disparada automaticamente após qualquer *push* ou *merge* aprovado na branch `main`.
+  - Compilação de produção do frontend Vite (`client/dist/`) e preparação dos ficheiros de backend (`server/`, `package.json`, `package-lock.json`).
+  - Empacotamento automático do artefacto de produção (`aplicacao-producao-erprms.zip`) na secção **Artifacts** do GitHub Actions (com validação estrita de existência de ficheiros).
+
+### Regras de Proteção da Branch (`main`)
+
+- **Push Direto Bloqueado:** Todas as alterações devem ser submetidas via Pull Request.
+- **Code Review Obrigatório:** É necessária a aprovação de pelo menos 1 elemento da equipa.
+- **Status Checks Obrigatórios:** O merge é bloqueado se a pipeline de CI falhar.
+
+### Pacote de Produção (Artefacto CD)
+
+A pipeline de **Continuous Delivery** (`.github/workflows/cd.yml`) gera e valida automaticamente o artefacto `aplicacao-producao-erprms.zip` em cada Pull Request e *merge* para `main`.
+
+#### Como descarregar, extrair e arrancar
+
+1. **Descarregar o artefacto:**
+   - Acede ao separador **Actions** do repositório no GitHub.
+   - Abre a execução mais recente de **CD Pipeline - Entrega Contínua & Validação de Pacote** (ou a partir dos checks do Pull Request).
+   - Na secção **Artifacts** no fundo da página, descarrega `aplicacao-producao-erprms`.
+
+2. **Extrair e configurar o ambiente:**
+   ```bash
+   mkdir -p erprms-prod
+   unzip aplicacao-producao-erprms.zip -d erprms-prod
+   cd erprms-prod
+   cp .env.example .env
