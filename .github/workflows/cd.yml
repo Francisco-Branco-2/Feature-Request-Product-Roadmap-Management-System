@@ -1,0 +1,40 @@
+name: CD Pipeline - Entrega Contínua (Artefacto)
+
+on:
+  push:
+    branches:
+      - main # Dispara automaticamente quando há merge/push para a main
+
+jobs:
+  build-and-package:
+    name: Compilar e Gerar Pacote de Produção
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Obter o código atualizado da branch main
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      # 2. Configurar o ambiente Node.js
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # 3. Instalar dependências limpas e fazer a compilação
+      - name: Instalar dependências e Fazer Build
+        run: |
+          npm ci
+          npm run build
+
+      # 4. Gerar o Artefacto Descarregável no GitHub Actions
+      - name: Publicar Artefacto de Produção
+        uses: actions/upload-artifact@v4
+        with:
+          name: aplicacao-producao-erprms
+          path: |
+            dist/
+            build/
+            .next/ # Coloca aqui a pasta onde a vossa aplicação gera o build final
+          retention-days: 7
