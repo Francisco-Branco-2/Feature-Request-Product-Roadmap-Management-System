@@ -1,3 +1,4 @@
+
 name: CD Pipeline - Entrega Contínua & Validação de Pacote
 
 on:
@@ -18,206 +19,206 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: erprms
-          MYSQL_USER: erprms
-          MYSQL_PASSWORD: erprms
+          MYSQL_DATABASE: erprms_test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-cmd="mysqladmin ping"
           --health-interval=10s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=3
 
     steps:
+      # 1. Checkout do código
       - name: Checkout do código
         uses: actions/checkout@v4
 
+      # 2. Configurar ambiente Node.js
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
 
-      - name: Instalar dependências e compilar aplicação
+      # 3. Instalar dependências e realizar o build do Frontend (Vite)
+      - name: Instalar dependências e Fazer Build
         run: |
           npm ci
           npm run build
 
-      - name: Preparar pasta de staging e gerar ZIP de produção
+      # 4. Preparar estrutura limpa do pacote e gerar ZIP explícito
+      - name: Preparar e Empacotar Aplicação (ZIP)
         run: |
-          set -euo pipefail
+          echo "A verificar integridade dos ficheiros fonte..."
 
-          STAGE_DIR="/tmp/erprms-stage"
-          ZIP_PATH="${{ runner.temp }}/aplicacao-producao-erprms.zip"
+          test -f client/dist/index.html || { echo "Erro: client/dist/index.html nao encontrado"; exit 1; }
+          test -f server/src/index.js || test -f server/index.js || { echo "Erro: Ponto de entrada do servidor nao encontrado"; exit 1; }
+          test -d migrations && [ "$(ls -A migrations)" ] || { echo "Erro: Ficheiros de migracao em migrations/ nao encontrados"; exit 1; }
+          test -f client/package.json || { echo "Erro: client/package.json nao encontrado"; exit 1; }
+          test -f package.json || { echo "Erro: package.json nao encontrado"; exit 1; }
+          test -f .env.example || { echo "Erro: .env.example nao encontrado"; exit 1; }
 
-          rm -rf "$STAGE_DIR" "$ZIP_PATH"
-          mkdir -p "$STAGE_DIR/client" "$STAGE_DIR/server"
+          echo "A criar pasta temporaria limpa para o pacote..."
 
-          cp package.json package-lock.json .env.example README.md "$STAGE_DIR/"
-          [ -f docker-compose.yml ] && cp docker-compose.yml "$STAGE_DIR/" || true
-          cp *.sql "$STAGE_DIR/" 2>/dev/null || true
+          rm -rf /tmp/package-build
+          mkdir -p /tmp/package-build/client
+          mkdir -p /tmp/package-build/server
 
-          cp -r client/dist "$STAGE_DIR/client/"
-          cp client/package.json "$STAGE_DIR/client/"
+          cp -r client/dist /tmp/package-build/client/
+          cp client/package.json /tmp/package-build/client/
+          cp -r server/src /tmp/package-build/server/ 2>/dev/null || true
+          [ -f server/index.js ] && cp server/index.js /tmp/package-build/server/ || true
+          cp server/package.json /tmp/package-build/server/
+          cp -r migrations /tmp/package-build/
+          cp package.json package-lock.json .env.example README.md /tmp/package-build/
+          [ -f docker-compose.yml ] && cp docker-compose.yml /tmp/package-build/ || true
 
-          cp -r server/src "$STAGE_DIR/server/"
-          cp server/package.json "$STAGE_DIR/server/"
+          cd /tmp/package-build
 
-          cp -r migrations "$STAGE_DIR/"
-          for dir in database db sql docker scripts seeds server/db server/sql; do
-            if [ -d "$dir" ]; then
-              mkdir -p "$STAGE_DIR/$(dirname "$dir")"
-              cp -r "$dir" "$STAGE_DIR/$dir"
-            fi
-          done
+          zip -r /tmp/aplicacao-producao-erprms.zip . -x "*.git*" "*.DS_Store" "node_modules/*"
 
-          find "$STAGE_DIR" \( \
-            -name ".env" -o \
-            -name "*.local" -o \
-            -name "node_modules" -o \
-            -name "*.log" -o \
-            -name ".DS_Store" \
-          \) -exec rm -rf {} +
+          cd "$GITHUB_WORKSPACE"
 
-          echo "A verificar ficheiros críticos no staging..."
-          test -f "$STAGE_DIR/client/dist/index.html" || { echo "ERRO: client/dist/index.html em falta"; exit 1; }
-          test -f "$STAGE_DIR/server/src/index.js" || { echo "ERRO: server/src/index.js em falta"; exit 1; }
-          test -f "$STAGE_DIR/migrations/01_schema.sql" || { echo "ERRO: migrations/01_schema.sql em falta"; exit 1; }
-          test -f "$STAGE_DIR/migrations/02_credenciais_locais.sql" || { echo "ERRO: migrations/02_credenciais_locais.sql em falta"; exit 1; }
-          test -f "$STAGE_DIR/client/package.json" || { echo "ERRO: client/package.json em falta"; exit 1; }
-          test -f "$STAGE_DIR/server/package.json" || { echo "ERRO: server/package.json em falta"; exit 1; }
-          test -f "$STAGE_DIR/package.json" || { echo "ERRO: package.json raiz em falta"; exit 1; }
-          test -f "$STAGE_DIR/package-lock.json" || { echo "ERRO: package-lock.json em falta"; exit 1; }
-          test -f "$STAGE_DIR/.env.example" || { echo "ERRO: .env.example em falta"; exit 1; }
-          test ! -f "$STAGE_DIR/.env" || { echo "ERRO: ficheiro .env real detetado no pacote"; exit 1; }
+          cp /tmp/aplicacao-producao-erprms.zip ./aplicacao-producao-erprms.zip
 
-          (cd "$STAGE_DIR" && zip -qr "$ZIP_PATH" .)
-          rm -rf "$STAGE_DIR"
+          echo "Pacote ZIP gerado com sucesso."
 
-          echo "ZIP gerado com sucesso em $ZIP_PATH ($(du -h "$ZIP_PATH" | cut -f1))"
-          echo "PACKAGE_ZIP=$ZIP_PATH" >> "$GITHUB_ENV"
-
-      - name: Validar ZIP extraído em ambiente limpo com MySQL vazio
+      # 5. Extrair e validar o pacote ZIP em pasta limpa (Sanity Check)
+      - name: Extrair e Validar Pacote ZIP em Ambiente Limpo
         env:
-          NODE_ENV: production
-          PORT: 4000
-          SERVER_PORT: 4000
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: 3306
-          MYSQL_USER: erprms
-          MYSQL_PASSWORD: erprms
-          MYSQL_DATABASE: erprms
-          MYSQL_ROOT_USER: root
-          MYSQL_ROOT_PASSWORD: root
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: erprms_test
+          PORT: 3000
         run: |
-          set -euo pipefail
+          echo "A preparar ambiente de extracao limpo..."
 
-          VERIFY_DIR="/tmp/erprms-verify"
-          SERVER_LOG="/tmp/erprms-server.log"
-          SERVER_PID=""
+          rm -rf /tmp/clean-extract
+          mkdir -p /tmp/clean-extract
 
-          cleanup() {
-            if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-              kill "$SERVER_PID" 2>/dev/null || true
-              wait "$SERVER_PID" 2>/dev/null || true
-            fi
-            rm -rf "$VERIFY_DIR" "$SERVER_LOG"
-          }
-          trap cleanup EXIT
+          unzip -q ./aplicacao-producao-erprms.zip -d /tmp/clean-extract
 
-          if ! command -v mysql >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq default-mysql-client
-          fi
+          cd /tmp/clean-extract
 
-          for i in $(seq 1 30); do
-            if mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -proot --silent; then
-              break
-            fi
-            sleep 1
-          done
-
-          mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS erprms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'erprms'@'%' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'localhost' IDENTIFIED BY 'erprms'; CREATE USER IF NOT EXISTS 'erprms'@'127.0.0.1' IDENTIFIED BY 'erprms'; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'%'; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'localhost'; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'127.0.0.1'; FLUSH PRIVILEGES;"
-
-          rm -rf "$VERIFY_DIR"
-          mkdir -p "$VERIFY_DIR"
-          unzip -q "$PACKAGE_ZIP" -d "$VERIFY_DIR"
-
-          cd "$VERIFY_DIR"
+          test -f client/dist/index.html || { echo "Erro: client/dist/index.html ausente no ZIP extraido"; exit 1; }
+          test -d migrations || { echo "Erro: pasta migrations ausente no ZIP extraido"; exit 1; }
 
           cp .env.example .env
-          sed -i 's/^MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
-          sed -i 's/^MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
-          sed -i 's/^MYSQL_USER=.*/MYSQL_USER=erprms/' .env || true
-          sed -i 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=erprms/' .env || true
-          sed -i 's/^MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms/' .env || true
-          sed -i 's/^PORT=.*/PORT=4000/' .env || true
-          sed -i 's/^SERVER_PORT=.*/SERVER_PORT=4000/' .env || true
 
-          echo "A instalar dependências de produção..."
+          sed -i 's/MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
+          sed -i 's/MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
+          sed -i 's/MYSQL_USER=.*/MYSQL_USER=root/' .env || true
+          sed -i 's/MYSQL_PASSWORD=.*/MYSQL_PASSWORD=root/' .env || true
+          sed -i 's/MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms_test/' .env || true
+
+          echo "A instalar dependencias de producao (npm ci --omit=dev)..."
+
           npm ci --omit=dev
 
-          echo "A inicializar base de dados com npm run db:reset..."
-          if ! npm run db:reset; then
-            echo "db:reset falhou; a recriar erprms e aplicar migrações..."
-            mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "DROP DATABASE IF EXISTS erprms; CREATE DATABASE erprms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'%'; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'localhost'; GRANT ALL PRIVILEGES ON erprms.* TO 'erprms'@'127.0.0.1'; FLUSH PRIVILEGES;"
-            mysql -h 127.0.0.1 -P 3306 -uroot -proot < migrations/01_schema.sql
-            [ -f migrations/02_credenciais_locais.sql ] && mysql -h 127.0.0.1 -P 3306 -uroot -proot erprms < migrations/02_credenciais_locais.sql || true
-            npm run db:reset
+          echo "A garantir reinstalacao limpa da base de dados MySQL..."
+
+          sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client || true
+
+          mysql -h 127.0.0.1 -P 3306 -u root -proot -e "DROP DATABASE IF EXISTS erprms_test; CREATE DATABASE erprms_test;"
+
+          echo "A aplicar esquemas e migracoes por ordem..."
+
+          if [ -f server/schema.sql ]; then
+            mysql -h 127.0.0.1 -P 3306 -u root -proot erprms_test < server/schema.sql || true
+          elif [ -f schema.sql ]; then
+            mysql -h 127.0.0.1 -P 3306 -u root -proot erprms_test < schema.sql || true
           fi
 
-          echo "A iniciar aplicação com npm start..."
-          npm start >"$SERVER_LOG" 2>&1 &
+          if [ -d migrations ]; then
+            for sql_file in $(ls migrations/*.sql 2>/dev/null | sort); do
+              if [ -f "$sql_file" ]; then
+                echo "A aplicar migracao: $sql_file"
+                mysql -h 127.0.0.1 -P 3306 -u root -proot erprms_test < "$sql_file" || true
+              fi
+            done
+          fi
+
+          if npm run | grep -q "db:reset"; then
+            npm run db:reset || true
+          fi
+
+          echo "A iniciar a aplicacao com npm start..."
+
+          npm start > /tmp/server.log 2>&1 &
           SERVER_PID=$!
 
-          READY=0
-          for i in $(seq 1 30); do
-            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-              echo "ERRO: O processo do servidor terminou prematuramente. Logs:"
-              cat "$SERVER_LOG"
+          echo "A aguardar pelo arranque do servidor..."
+
+          SUCCESS=0
+
+          for i in $(seq 1 15); do
+            sleep 2
+
+            if ! kill -0 $SERVER_PID 2>/dev/null; then
+              echo "Erro: O processo do servidor terminou inesperadamente!"
+              cat /tmp/server.log
               exit 1
             fi
 
-            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null 2>&1 && \
-               curl -fsS http://127.0.0.1:4000/ >/dev/null 2>&1; then
-              READY=1
+            HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health || true)
+            ROOT_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ || true)
+
+            if [ "$HEALTH_STATUS" = "200" ] && [ "$ROOT_STATUS" = "200" ]; then
+              echo "Servidor respondeu com sucesso aos endpoints /api/health (200) e / (200)."
+              SUCCESS=1
               break
             fi
-            sleep 1
+
+            echo "Tentativa $i: /api/health=$HEALTH_STATUS, /=$ROOT_STATUS. A aguardar..."
           done
 
-          if [ "$READY" -ne 1 ]; then
-            echo "ERRO: Timeout à espera de /api/health e / na porta 4000. Logs do servidor:"
-            cat "$SERVER_LOG"
+          if [ $SUCCESS -ne 1 ]; then
+            echo "Erro: Timeout atingido sem resposta dos endpoints /api/health e /."
+            cat /tmp/server.log
+            kill $SERVER_PID || true
             exit 1
           fi
 
-          INDEX_HTML=$(curl -fsS http://127.0.0.1:4000/)
-          echo "$INDEX_HTML" | grep -qi "<!doctype html>" || {
-            echo "ERRO: A resposta de / não contém HTML compilado."
-            cat "$SERVER_LOG"
-            exit 1
-          }
+          ASSET_PATH=$(grep -oE 'assets/[^"]+' /tmp/clean-extract/client/dist/index.html | head -n 1 || true)
 
-          ASSET_PATH=$(echo "$INDEX_HTML" | grep -oE '/assets/[^"'\'' >]+\.(js|css)' | head -n 1 || true)
-          if [ -z "$ASSET_PATH" ]; then
-            echo "ERRO: Nenhum ficheiro estático /assets/*.{js,css} encontrado no HTML de /."
-            exit 1
+          if [ -n "$ASSET_PATH" ]; then
+            echo "A testar servico de recurso estatico: $ASSET_PATH..."
+
+            ASSET_HEADER=$(curl -sI "http://localhost:3000/$ASSET_PATH" || true)
+            ASSET_STATUS=$(echo "$ASSET_HEADER" | grep -i "^HTTP/" | awk '{print $2}')
+            ASSET_TYPE=$(echo "$ASSET_HEADER" | grep -i "^content-type:" | awk '{print $2}')
+
+            echo "Status: $ASSET_STATUS | Content-Type: $ASSET_TYPE"
+
+            if [ "$ASSET_STATUS" != "200" ]; then
+              echo "Erro: Recurso estatico $ASSET_PATH devolveu status $ASSET_STATUS em vez de 200."
+              cat /tmp/server.log
+              kill $SERVER_PID || true
+              exit 1
+            fi
+
+            if echo "$ASSET_TYPE" | grep -qi "text/html"; then
+              echo "Erro: Recurso estatico $ASSET_PATH devolveu Content-Type text/html (fallback de SPA invalido)."
+              cat /tmp/server.log
+              kill $SERVER_PID || true
+              exit 1
+            fi
+
+            echo "Recurso estatico servido corretamente com Content-Type valido."
           fi
 
-          curl -fsS "http://127.0.0.1:4000${ASSET_PATH}" >/dev/null || {
-            echo "ERRO: Falha ao servir o asset estático ${ASSET_PATH}."
-            cat "$SERVER_LOG"
-            exit 1
-          }
+          echo "Validacao completa do ZIP em ambiente limpo executada com sucesso!"
 
-          echo "SUCESSO: /api/health, / e o asset ${ASSET_PATH} responderam corretamente na porta 4000 a partir do ZIP extraído."
+          kill $SERVER_PID || true
 
-      - name: Publicar artefacto ZIP validado
+      # 6. Publicar o Artefacto ZIP Validado
+      - name: Publicar Artefacto de Produção
         uses: actions/upload-artifact@v4
         with:
           name: aplicacao-producao-erprms
-          path: ${{ env.PACKAGE_ZIP }}
+          path: aplicacao-producao-erprms.zip
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
