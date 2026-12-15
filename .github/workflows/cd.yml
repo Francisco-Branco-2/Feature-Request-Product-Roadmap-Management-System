@@ -49,20 +49,20 @@ jobs:
       - name: Validar Ficheiros Críticos do Pacote
         run: |
           echo "A verificar existência de ficheiros estruturais..."
-          test -f client/dist/index.html || { echo "ERRO: Faltando client/dist/index.html"; exit 1; }
-          test -d migrations || { echo "ERRO: Faltando pasta migrations/"; exit 1; }
-          test -f client/package.json || { echo "ERRO: Faltando client/package.json"; exit 1; }
-          test -f .env.example || { echo "ERRO: Faltando .env.example"; exit 1; }
-          echo "OK: Todos os ficheiros estruturais estão presentes."
+          test -f client/dist/index.html || { echo "Faltando: client/dist/index.html"; exit 1; }
+          test -d migrations || { echo "Faltando: pasta migrations/"; exit 1; }
+          test -f client/package.json || { echo "Faltando: client/package.json"; exit 1; }
+          test -f .env.example || { echo "Faltando: .env.example"; exit 1; }
+          echo "Todos os ficheiros estruturais estão presentes."
 
       # 5. Teste de arranque a partir de uma pasta limpa (Sanity Check)
       - name: Validar arranque da aplicação em pasta limpa
         env:
-          DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_USER: root
-          DB_PASSWORD: root
-          DB_NAME: erprms_test
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: erprms_test
           PORT: 3000
         run: |
           echo "A criar diretório limpo de teste..."
@@ -77,14 +77,14 @@ jobs:
           cp .env.example .env || true
           echo "A instalar dependências de produção (npm ci --omit=dev)..."
           npm ci --omit=dev
-          echo "A testar arranque do servidor..."
-          node server/index.js &
+          echo "A testar arranque do servidor com npm start..."
+          npm start &
           SERVER_PID=$!
           # Aguardar que o servidor inicie
           sleep 5
-          # Testar resposta do servidor
-          curl -f http://localhost:3000/api/health || curl -f http://localhost:3000/ || { echo "ERRO: O servidor não respondeu no teste em pasta limpa!"; kill $SERVER_PID || true; exit 1; }
-          echo "OK: Teste de arranque e endpoint concluído com sucesso!"
+          # Validar que ambos os endpoints (/api/health E /) respondem com sucesso
+          curl -f http://localhost:3000/api/health && curl -f http://localhost:3000/ || { echo "Erro: O servidor nao respondeu nos endpoints /api/health e / no teste em pasta limpa!"; kill $SERVER_PID || true; exit 1; }
+          echo "Teste de arranque e validação de endpoints concluído com sucesso!"
           kill $SERVER_PID || true
 
       # 6. Publicar Artefacto de Produção Completo
@@ -102,5 +102,6 @@ jobs:
             .env.example
             README.md
             docker-compose.yml
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
