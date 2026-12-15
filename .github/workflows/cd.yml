@@ -6,14 +6,13 @@ on:
       - main
   pull_request:
     branches:
-      - main # Garante que a validação do pacote corre também no PR antes do merge
+      - main
 
 jobs:
   build-package-and-test:
     name: Compilar, Empacotar e Validar Pacote de Produção
     runs-on: ubuntu-latest
 
-    # Serviço de base de dados MySQL para testar o arranque em ambiente limpo
     services:
       mysql:
         image: mysql:8.0
@@ -46,15 +45,15 @@ jobs:
           npm ci
           npm run build
 
-      # 4. Verificação Estrita de Ficheiros Essenciais (Falha se faltar algum)
+      # 4. Verificação Estrita de Ficheiros Essenciais
       - name: Validar Ficheiros Críticos do Pacote
         run: |
-          echo "🔍 A verificar existência de ficheiros estruturais..."
-          test -f client/dist/index.html || { echo "❌ Faltando: client/dist/index.html"; exit 1; }
-          test -d migrations || { echo "❌ Faltando: pasta migrations/"; exit 1; }
-          test -f client/package.json || { echo "❌ Faltando: client/package.json"; exit 1; }
-          test -f .env.example || { echo "❌ Faltando: .env.example"; exit 1; }
-          echo "✅ Todos os ficheiros estruturais estão presentes."
+          echo "A verificar existência de ficheiros estruturais..."
+          test -f client/dist/index.html || { echo "ERRO: Faltando client/dist/index.html"; exit 1; }
+          test -d migrations || { echo "ERRO: Faltando pasta migrations/"; exit 1; }
+          test -f client/package.json || { echo "ERRO: Faltando client/package.json"; exit 1; }
+          test -f .env.example || { echo "ERRO: Faltando .env.example"; exit 1; }
+          echo "OK: Todos os ficheiros estruturais estão presentes."
 
       # 5. Teste de arranque a partir de uma pasta limpa (Sanity Check)
       - name: Validar arranque da aplicação em pasta limpa
@@ -67,10 +66,13 @@ jobs:
           PORT: 3000
         run: |
           echo "A criar diretório limpo de teste..."
-          mkdir -p /tmp/clean-app
-          # Copiar apenas os ficheiros que vão para o pacote final
-          cp -r client/dist server migrations package.json package-lock.json client/package.json .env.example README.md /tmp/clean-app/
+          mkdir -p /tmp/clean-app/client
+          # Copiar ficheiros da raiz
+          cp -r server migrations package.json package-lock.json .env.example README.md /tmp/clean-app/
           [ -f docker-compose.yml ] && cp docker-compose.yml /tmp/clean-app/ || true
+          # Copiar ficheiros do frontend preservando a estrutura da pasta client/
+          cp -r client/dist /tmp/clean-app/client/
+          cp client/package.json /tmp/clean-app/client/
           cd /tmp/clean-app
           cp .env.example .env || true
           echo "A instalar dependências de produção (npm ci --omit=dev)..."
@@ -81,8 +83,8 @@ jobs:
           # Aguardar que o servidor inicie
           sleep 5
           # Testar resposta do servidor
-          curl -f http://localhost:3000/api/health || curl -f http://localhost:3000/ || { echo " O servidor não respondeu no teste em pasta limpa!"; kill $SERVER_PID || true; exit 1; }
-          echo "Teste de arranque e endpoint concluído com sucesso!"
+          curl -f http://localhost:3000/api/health || curl -f http://localhost:3000/ || { echo "ERRO: O servidor não respondeu no teste em pasta limpa!"; kill $SERVER_PID || true; exit 1; }
+          echo "OK: Teste de arranque e endpoint concluído com sucesso!"
           kill $SERVER_PID || true
 
       # 6. Publicar Artefacto de Produção Completo
@@ -92,11 +94,11 @@ jobs:
           name: aplicacao-producao-erprms
           path: |
             client/dist/
+            client/package.json
             server/
             migrations/
             package.json
             package-lock.json
-            client/package.json
             .env.example
             README.md
             docker-compose.yml
