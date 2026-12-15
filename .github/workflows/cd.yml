@@ -160,9 +160,10 @@ jobs:
 
           echo "A inicializar base de dados com npm run db:reset..."
           if ! npm run db:reset; then
-            echo "db:reset falhou na primeira tentativa; a aplicar 01_schema.sql explicitamente em erprms_test..."
-            mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS erprms_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON erprms_test.* TO 'erprms'@'%'; FLUSH PRIVILEGES;"
+            echo "db:reset falhou na primeira tentativa; a recriar erprms_test e aplicar migrações..."
+            mysql -h 127.0.0.1 -P 3306 -uroot -proot -e "DROP DATABASE IF EXISTS erprms_test; CREATE DATABASE erprms_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON erprms_test.* TO 'erprms'@'%'; FLUSH PRIVILEGES;"
             mysql -h 127.0.0.1 -P 3306 -uroot -proot erprms_test < migrations/01_schema.sql
+            [ -f migrations/02_credenciais_locais.sql ] && mysql -h 127.0.0.1 -P 3306 -uroot -proot erprms_test < migrations/02_credenciais_locais.sql || true
             npm run db:reset
           fi
 
