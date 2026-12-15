@@ -22,19 +22,21 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      # 3. Instalar dependências limpas e fazer a compilação
+      # 3. Instalar dependências e compilar o frontend (Vite)
       - name: Instalar dependências e Fazer Build
         run: |
           npm ci
           npm run build
 
-      # 4. Gerar o Artefacto Descarregável no GitHub Actions
+      # 4. Gerar o Artefacto Completo de Produção
       - name: Publicar Artefacto de Produção
         uses: actions/upload-artifact@v4
         with:
           name: aplicacao-producao-erprms
           path: |
-            dist/
-            build/
-            .next/ # Coloca aqui a pasta onde a vossa aplicação gera o build final
+            client/dist/
+            server/
+            package.json
+            package-lock.json
+          if-no-files-found: error # Falha explicitamente a pipeline se a pasta não for encontrada
           retention-days: 7
