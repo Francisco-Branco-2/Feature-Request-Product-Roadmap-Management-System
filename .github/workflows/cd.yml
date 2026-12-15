@@ -1,0 +1,162 @@
+
+name: CD Pipeline - Entrega Contínua & Validação de Pacote
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-package-and-test:
+    name: Compilar, Empacotar e Validar Pacote de Produção
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: erprms
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+
+    steps:
+      # 1. Checkout do código
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      # 2. Configurar ambiente Node.js
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # 3. Instalar dependências e realizar o build do Frontend (Vite)
+      - name: Instalar dependências e Fazer Build
+        run: |
+          npm ci
+          npm run build
+
+      # 4. Preparar estrutura limpa do pacote e gerar ZIP explícito
+      - name: Preparar e Empacotar Aplicação (ZIP)
+        run: |
+          echo "A verificar integridade dos ficheiros fonte..."
+
+          test -f client/dist/index.html || { echo "Erro: client/dist/index.html nao encontrado"; exit 1; }
+          test -f server/src/index.js || test -f server/index.js || { echo "Erro: Ponto de entrada do servidor nao encontrado"; exit 1; }
+          test -d migrations && [ "$(ls -A migrations)" ] || { echo "Erro: Ficheiros de migracao em migrations/ nao encontrados"; exit 1; }
+          test -f client/package.json || { echo "Erro: client/package.json nao encontrado"; exit 1; }
+          test -f package.json || { echo "Erro: package.json nao encontrado"; exit 1; }
+          test -f .env.example || { echo "Erro: .env.example nao encontrado"; exit 1; }
+
+          echo "A criar pasta temporaria limpa para o pacote..."
+
+          rm -rf /tmp/package-build
+          mkdir -p /tmp/package-build/client
+          mkdir -p /tmp/package-build/server
+
+          cp -r client/dist /tmp/package-build/client/
+          cp client/package.json /tmp/package-build/client/
+          cp -r server/src /tmp/package-build/server/ 2>/dev/null || true
+          [ -f server/index.js ] && cp server/index.js /tmp/package-build/server/ || true
+          cp server/package.json /tmp/package-build/server/
+          cp -r migrations /tmp/package-build/
+          cp package.json package-lock.json .env.example README.md /tmp/package-build/
+          [ -f docker-compose.yml ] && cp docker-compose.yml /tmp/package-build/ || true
+
+          cd /tmp/package-build
+
+          zip -r /tmp/aplicacao-producao-erprms.zip . -x "*.git*" "*.DS_Store" "node_modules/*"
+
+          cd "$GITHUB_WORKSPACE"
+
+          cp /tmp/aplicacao-producao-erprms.zip ./aplicacao-producao-erprms.zip
+
+          echo "Pacote ZIP gerado com sucesso."
+
+      # 5. Extrair e validar o pacote ZIP em pasta limpa
+      - name: Extrair e Validar Pacote ZIP em Ambiente Limpo
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: erprms
+          PORT: 4000
+        run: |
+          echo "A preparar ambiente de extracao limpo..."
+          rm -rf /tmp/clean-extract
+          mkdir -p /tmp/clean-extract
+          unzip -q ./aplicacao-producao-erprms.zip -d /tmp/clean-extract
+          cd /tmp/clean-extract
+
+          cp .env.example .env
+          sed -i 's/MYSQL_HOST=.*/MYSQL_HOST=127.0.0.1/' .env || true
+          sed -i 's/MYSQL_PORT=.*/MYSQL_PORT=3306/' .env || true
+          sed -i 's/MYSQL_USER=.*/MYSQL_USER=root/' .env || true
+          sed -i 's/MYSQL_PASSWORD=.*/MYSQL_PASSWORD=root/' .env || true
+          sed -i 's/MYSQL_DATABASE=.*/MYSQL_DATABASE=erprms/' .env || true
+
+          echo "A instalar dependencias de producao (npm ci --omit=dev)..."
+          npm ci --omit=dev
+
+          echo "A reinstalar limpa a base de dados MySQL..."
+          if ! command -v mysql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq default-mysql-client
+          fi
+          mysql -h 127.0.0.1 -P 3306 -u root -proot -e "DROP DATABASE IF EXISTS erprms; CREATE DATABASE erprms;"
+
+          echo "A aplicar esquemas e migracoes..."
+          if [ -d migrations ]; then
+            for sql_file in $(ls migrations/*.sql 2>/dev/null | sort); do
+              if [ -f "$sql_file" ]; then
+                echo "A aplicar migracao: $sql_file"
+                mysql -h 127.0.0.1 -P 3306 -u root -proot erprms < "$sql_file"
+              fi
+            done
+          fi
+
+          echo "A iniciar a aplicacao com npm start..."
+          npm start > /tmp/server.log 2>&1 &
+          SERVER_PID=$!
+
+          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; if (( status != 0 )); then cat /tmp/server.log; fi' EXIT
+
+          base_url="http://127.0.0.1:$PORT"
+          curl --fail --silent --show-error --max-time 5 --retry 20 --retry-connrefused --retry-max-time 30 "$base_url/api/health"
+          curl --fail --silent --show-error --max-time 5 "$base_url/" --output served-index.html
+          cmp client/dist/index.html served-index.html
+
+          asset_path=$(node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+
+          const html = readFileSync('served-index.html', 'utf8');
+          const script = html.match(/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="(\/assets\/[\w.-]+\.js)"/);
+          if (!script) {
+            throw new Error('JavaScript principal não encontrado no HTML entregue');
+          }
+          console.log(script[1]);
+          JS
+          )
+          curl --fail --silent --show-error --max-time 5 "$base_url$asset_path" --output served-script.js
+          cmp "client/dist$asset_path" served-script.js
+
+      # 6. Publicar o Artefacto ZIP Validado
+      - name: Publicar Artefacto de Produção
+        uses: actions/upload-artifact@v4
+        with:
+          name: aplicacao-producao-erprms
+          path: aplicacao-producao-erprms.zip
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
