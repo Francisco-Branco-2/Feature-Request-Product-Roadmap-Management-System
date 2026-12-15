@@ -54,9 +54,10 @@ jobs:
           rm -rf "$STAGE_DIR" "$ZIP_PATH"
           mkdir -p "$STAGE_DIR/client" "$STAGE_DIR/server"
 
-          # Copiar ficheiros da raiz
+          # Copiar ficheiros da raiz e eventuais scripts SQL
           cp package.json package-lock.json .env.example README.md "$STAGE_DIR/"
           [ -f docker-compose.yml ] && cp docker-compose.yml "$STAGE_DIR/" || true
+          cp *.sql "$STAGE_DIR/" 2>/dev/null || true
 
           # Copiar frontend compilado e manifesto do workspace client
           cp -r client/dist "$STAGE_DIR/client/"
@@ -66,10 +67,14 @@ jobs:
           cp -r server/src "$STAGE_DIR/server/"
           cp server/package.json "$STAGE_DIR/server/"
 
-          # Copiar migrações e eventuais pastas auxiliares de BD/scripts
+          # Copiar migrações e eventuais pastas de schema/base de dados/seeds
           cp -r migrations "$STAGE_DIR/"
-          [ -d scripts ] && cp -r scripts "$STAGE_DIR/" || true
-          [ -d seeds ] && cp -r seeds "$STAGE_DIR/" || true
+          for dir in database db sql docker scripts seeds server/db server/sql; do
+            if [ -d "$dir" ]; then
+              mkdir -p "$STAGE_DIR/$(dirname "$dir")"
+              cp -r "$dir" "$STAGE_DIR/$dir"
+            fi
+          done
 
           # Garantir exclusão de ficheiros sensíveis, caches e dependências
           find "$STAGE_DIR" \( \
@@ -81,6 +86,7 @@ jobs:
           \) -exec rm -rf {} +
 
           # Verificação estrita dos ficheiros críticos antes de empacotar
+          echo "A verificar ficheiros críticos no staging..."
           test -f "$STAGE_DIR/client/dist/index.html" || { echo "ERRO: client/dist/index.html em falta"; exit 1; }
           test -f "$STAGE_DIR/server/src/index.js" || { echo "ERRO: server/src/index.js em falta"; exit 1; }
           test -d "$STAGE_DIR/migrations" || { echo "ERRO: pasta migrations/ em falta"; exit 1; }
